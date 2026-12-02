@@ -128,6 +128,24 @@ def gibberish_ratio(text: str) -> float:
     return bad / total
 
 
+# A garbled text layer (a scan OCR'd in the wrong language, Cyrillic read as Latin) flips
+# lower->UPPER case inside most words; real text almost never does (66% vs <3% of words
+# measured on real documents, 2026-12-02).
+GARBLED_MIN_WORDS = 50
+GARBLED_MAX_FLIP_RATIO = 0.25
+_WORD_RE = re.compile(r"[^\W\d_]{4,}")
+_CASE_FLIP_RE = re.compile(r"[a-zа-яё][A-ZА-ЯЁ]")
+
+
+def is_garbled_text(text: str) -> bool:
+    """True when over 25% of the words (4+ letters, at least 50 of them) flip case mid-word."""
+    words = _WORD_RE.findall(text)
+    if len(words) < GARBLED_MIN_WORDS:
+        return False
+    flipped = sum(1 for w in words if _CASE_FLIP_RE.search(w))
+    return flipped / len(words) > GARBLED_MAX_FLIP_RATIO
+
+
 def _is_box_or_block(ch: str) -> bool:
     """Check if a character is a box-drawing or block element (common OCR artifacts)."""
     cp = ord(ch)
@@ -208,8 +226,10 @@ def default_quality_gate(result: EngineResult, file_path: str) -> str | None:
     1. more than 90% of the content is inline base64 images;
     2. PDFs/images: fewer than 200 real characters per page;
     3. :func:`quality_ok` fails (confidence below threshold, gibberish);
-    4. a text-layer engine (``pymupdf``) read a PDF that has image-only pages
-       or pages mostly covered by images (needs pymupdf installed).
+    4. a text-layer engine (``pymupdf``) read a PDF whose text layer is garbled
+       (:func:`is_garbled_text`);
+    5. a text-layer engine read a PDF that has image-only pages or pages mostly
+       covered by images (needs pymupdf installed).
     """
     content = result.content or ""
     ratio = base64_ratio(content)
@@ -231,5 +251,7 @@ def default_quality_gate(result: EngineResult, file_path: str) -> str | None:
     if not quality_ok(stripped):
         return f"quality (confidence={result.confidence}, gibberish={gibberish_ratio(real):.2f})"
     if ext == "pdf" and result.engine_name in _TEXT_LAYER_ENGINES:
+        if is_garbled_text(real):
+            return "garbled_text_layer (most words flip case mid-word)"
         return _image_page_reason(file_path)
     return None

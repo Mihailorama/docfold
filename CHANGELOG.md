@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Garbled text layer check** (`docfold.utils.is_garbled_text`): true when over 25% of at least 50 words (4+ letters) flip lower->UPPER case mid-word, the signature of a scan OCR'd in the wrong language. `default_quality_gate` now rejects such a `pymupdf` text layer of a PDF (`garbled_text_layer`), so the router falls back to OCR.
+
 ## [0.10.0] - 2026-11-14
 
 ### Added

@@ -271,3 +271,34 @@ class TestDefaultQualityGate:
         assert reason and reason.startswith("image_only_pages")
         # Same text from an OCR engine is judged on its output only.
         assert default_quality_gate(_gate_result(text, pages=1), str(path)) is None
+
+
+# ---------------------------------------------------------------------------
+# Garbled text layer (case flips mid-word)
+# ---------------------------------------------------------------------------
+
+from docfold.utils import is_garbled_text  # noqa: E402
+
+_CLEAN_EN = "The quarterly report lists every payment made during the period. " * 10
+_CLEAN_RU = "Отчёт содержит перечень всех платежей за указанный период времени. " * 10
+_GARBLED = "pOCCuЙcKaЯ фEдEPaЦuЯ oTчET nPEдCTaBлEH yCTaHoBлEHHoM nopЯдKE " * 10
+
+
+class TestGarbledText:
+    def test_clean_text_is_not_garbled(self):
+        assert not is_garbled_text(_CLEAN_EN)
+        assert not is_garbled_text(_CLEAN_RU)
+        assert not is_garbled_text(_CLEAN_EN + "McDonald iPhone JavaScript")  # rare flips
+
+    def test_case_flipping_garbage_is_garbled(self):
+        assert is_garbled_text(_GARBLED)
+
+    def test_short_text_is_never_garbled(self):
+        assert not is_garbled_text("pOCCuЙcKaЯ фEдEPaЦuЯ " * 5)
+
+    def test_gate_rejects_garbled_text_layer_only(self, tmp_path):
+        path = str(tmp_path / "scan.pdf")
+        reason = default_quality_gate(_gate_result(_GARBLED, engine="pymupdf"), path)
+        assert reason and reason.startswith("garbled_text_layer")
+        assert default_quality_gate(_gate_result(_CLEAN_EN, engine="pymupdf"), path) is None
+        assert default_quality_gate(_gate_result(_GARBLED), path) is None  # OCR engine output

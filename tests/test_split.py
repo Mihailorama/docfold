@@ -201,7 +201,8 @@ async def test_single_page_no_types_and_failures_read_the_file_whole(tmp_path):
         raise RuntimeError("provider down")
 
     vl = [ds.LLMPageClassifier(models=["a/vl"], acompletion=broken)]
-    assert (await ds.split_document(one, TYPES, vl)).method == "single"
+    one_failed = await ds.split_document(one, TYPES, vl)
+    assert one_failed.method == "fallback" and one_failed.documents[0].type is None
     assert (await ds.split_document(two, [], vl)).method == "single"
     assert (await ds.split_document(str(tmp_path / "missing.pdf"), TYPES, vl)).method == "single"
     failed = await ds.split_document(two, TYPES, vl)
@@ -211,6 +212,24 @@ async def test_single_page_no_types_and_failures_read_the_file_whole(tmp_path):
                                       acompletion=broken)]
     assert (await ds.split_document(two, TYPES, text_only)).method == "no_vision"
     assert (await ds.split_document(two, TYPES, vl, max_pages=1)).method == "too_long"
+
+
+async def test_a_single_page_is_typed_or_left_untyped(tmp_path):
+    # A one-page file is classified too, so a caller can skip it for tables of other types.
+    ks3 = _pdf(tmp_path / "ks3.pdf", ["x"])
+    letter = _pdf(tmp_path / "letter.pdf", ["y"])
+
+    def answer(title):
+        async def completion(**kwargs):
+            return _answer([{"page": 1, "title": title, "new": True}])
+        return [ds.LLMPageClassifier(models=["a/vl"], acompletion=completion)]
+
+    typed = await ds.split_document(ks3, TYPES, answer("СПРАВКА О СТОИМОСТИ ВЫПОЛНЕННЫХ РАБОТ КС-3"))
+    assert typed.method == "llm"
+    assert [(d.type, d.pages) for d in typed.documents] == [(KS3, "1-1")]
+    other = await ds.split_document(letter, TYPES, answer("Письмо"))
+    assert other.method == "llm"
+    assert [(d.type, d.pages) for d in other.documents] == [(None, "1-1")]
 
 
 @pytest.mark.parametrize(

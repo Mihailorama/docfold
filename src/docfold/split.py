@@ -486,7 +486,7 @@ async def split_document(
         return _single(1, "single")
     with doc:
         page_count = doc.page_count
-        if not doc.is_pdf or page_count <= 1 or not types:
+        if not doc.is_pdf or page_count < 1 or not types:
             return _single(page_count, "single")
         if page_count > max_pages:
             return _single(page_count, "too_long")
@@ -503,6 +503,9 @@ async def split_document(
                 error = str(exc)[:300]
                 continue
             documents = group_pages(labels, page_count, types)
+            if page_count == 1 and documents[0].type == OTHER:
+                # One page of none of the types: stay untyped, so every caller still reads it.
+                return _single(1, classifier.name)
             logger.info("split %s by %s: %s", file_path, classifier.name,
                         [(d.type, d.pages) for d in documents])
             return SplitResult(page_count, documents, classifier.name)

@@ -224,7 +224,8 @@ async def test_a_single_page_is_typed_or_left_untyped(tmp_path):
             return _answer([{"page": 1, "title": title, "new": True}])
         return [ds.LLMPageClassifier(models=["a/vl"], acompletion=completion)]
 
-    typed = await ds.split_document(ks3, TYPES, answer("СПРАВКА О СТОИМОСТИ ВЫПОЛНЕННЫХ РАБОТ КС-3"))
+    title = "СПРАВКА О СТОИМОСТИ ВЫПОЛНЕННЫХ РАБОТ КС-3"
+    typed = await ds.split_document(ks3, TYPES, answer(title))
     assert typed.method == "llm"
     assert [(d.type, d.pages) for d in typed.documents] == [(KS3, "1-1")]
     other = await ds.split_document(letter, TYPES, answer("Письмо"))

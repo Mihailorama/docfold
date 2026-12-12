@@ -152,6 +152,12 @@ layout pipeline, with the model on the same kind of server:
 For `minicpm_ocr` behind llama-server or Ollama, also set
 `DOCFOLD_MINICPM_OCR_BACKEND=llamacpp` (or `ollama`); the SDK default is vLLM.
 
+`oxr` calls a self-hosted [SoMark OXR-1.0](https://github.com/SoMarkAI/OXR) server
+(`DOCFOLD_OXR_URL=http://localhost:8000/v1`, their docker image) and returns Markdown
+plus 13 typed blocks with boxes. It is never picked automatically, use `--engine oxr`.
+License: Apache-2.0 plus extra terms. Above USD 2M funding or revenue you need their
+commercial license, and serving third parties requires a visible "Powered by SoMark OXR" link.
+
 `mineru` runs MinerU2.5-Pro on MinerU 4.x (`MinerUEngine(tier=..., server_url=...)`),
 `surya` runs Surya OCR 2.5 on surya-ocr 0.20+ (`SURYA_INFERENCE_URL` reuses a
 server), and `unlimited_ocr` defaults to Unlimited-OCR-2.

@@ -292,6 +292,11 @@ def _build_router():
     except Exception:
         pass
     try:
+        from docfold.engines.oxr_engine import OXREngine  # never auto-picked (DOCFOLD-8)
+        router.register(OXREngine())
+    except Exception:
+        pass
+    try:
         from docfold.engines.whisper_engine import WhisperEngine
         router.register(WhisperEngine())
     except Exception:

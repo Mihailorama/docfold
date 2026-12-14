@@ -50,7 +50,11 @@ class LiteParseEngine(DocumentEngine):
         dpi: int = 150,
         num_workers: int | None = None,
         max_pages: int | None = None,
+        ocr_backend: str = "tesseract",
     ) -> None:
+        # Pinned: once `lit models pull ocria-nano` ran, lit would silently switch
+        # to OCRia, whose license bars competing parsing services (DOCFOLD-29).
+        self._ocr_backend = ocr_backend
         self._cli_path = cli_path
         self._ocr_enabled = ocr_enabled
         self._ocr_language = ocr_language
@@ -60,7 +64,7 @@ class LiteParseEngine(DocumentEngine):
 
     @property
     def name(self) -> str:
-        return "liteparse"
+        return "ocria" if self._ocr_backend == "ocria-nano" else "liteparse"
 
     @property
     def supported_extensions(self) -> set[str]:
@@ -129,7 +133,9 @@ class LiteParseEngine(DocumentEngine):
         if not self._ocr_enabled:
             cmd.append("--no-ocr")
         else:
-            cmd += ["--ocr-language", self._ocr_language]
+            cmd += ["--ocr-backend", self._ocr_backend]
+            if self._ocr_backend == "tesseract":  # OCRia detects scripts itself
+                cmd += ["--ocr-language", self._ocr_language]
 
         if self._dpi != 150:
             cmd += ["--dpi", str(self._dpi)]

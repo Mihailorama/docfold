@@ -184,6 +184,8 @@ def _build_router():
     try:
         from docfold.engines.liteparse_engine import LiteParseEngine
         router.register(LiteParseEngine())
+        # OCRia-nano: opt-in only, see its license (DOCFOLD-29)
+        router.register(LiteParseEngine(ocr_backend="ocria-nano"))
     except Exception:
         pass
 

@@ -335,3 +335,27 @@ class TestLiteParseEngineProcess:
 
             assert result.content == "Test"
             assert result.pages == 1
+
+
+class TestOcrBackend:
+    """OCRia-nano backend (DOCFOLD-29)."""
+
+    from docfold.engines.liteparse_engine import LiteParseEngine
+
+    def test_liteparse_pins_tesseract(self):
+        cmd = self.LiteParseEngine()._build_command("a.pdf", use_json=True)
+        assert cmd[cmd.index("--ocr-backend") + 1] == "tesseract"
+
+    def test_ocria_engine(self):
+        e = self.LiteParseEngine(ocr_backend="ocria-nano")
+        assert e.name == "ocria"
+        cmd = e._build_command("a.pdf", use_json=True)
+        assert cmd[cmd.index("--ocr-backend") + 1] == "ocria-nano"
+        assert "--ocr-language" not in cmd
+
+    def test_ocria_never_default(self):
+        from docfold.engines import router
+
+        lists = [router._IMAGE_PRIORITY, router._DEFAULT_FALLBACK,
+                 *router._EXTENSION_PRIORITY.values()]
+        assert all("ocria" not in names for names in lists)

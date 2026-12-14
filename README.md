@@ -152,6 +152,13 @@ layout pipeline, with the model on the same kind of server:
 For `minicpm_ocr` behind llama-server or Ollama, also set
 `DOCFOLD_MINICPM_OCR_BACKEND=llamacpp` (or `ollama`); the SDK default is vLLM.
 
+`ocria` is LiteParse with LlamaIndex's CPU models [OCRia-nano-1.5](https://huggingface.co/llamaindex/OCRia-nano)
+(`lit models pull ocria-nano` once). It is never picked automatically, use `--engine ocria`. The
+plain `liteparse` engine pins Tesseract, even after the models are pulled. License: modified Open
+RAIL-M. It bars use above USD 2M revenue or funding, and in any document parsing, OCR or
+extraction product that competes with LlamaParse, whatever your size. Evaluation and benchmarks
+are allowed.
+
 `oxr` calls a self-hosted [SoMark OXR-1.0](https://github.com/SoMarkAI/OXR) server
 (`DOCFOLD_OXR_URL=http://localhost:8000/v1`, their docker image) and returns Markdown
 plus 13 typed blocks with boxes. It is never picked automatically, use `--engine oxr`.

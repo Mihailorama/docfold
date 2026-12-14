@@ -1,6 +1,6 @@
 # docfold
 
-> Unified Python interface over 20+ document-structuring engines — PDF, DOCX,
+> Unified Python interface over 30+ document-structuring engines — PDF, DOCX,
 > XLSX, PPTX, HTML, and images → structured, LLM-ready markdown/JSON, with
 > extension-aware routing and automatic engine fallback. Open source, MIT.
 > Ships a CLI (`docfold`) and an MCP server (`docfold-mcp`).

@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docfold — turn any document into structured data</title>
-<meta name="description" content="One async Python interface over 20+ document-parsing engines — PDF, DOCX, XLSX, HTML, images → structured, LLM-ready markdown/JSON, with extension-aware routing and automatic fallback. Open source, MIT.">
+<meta name="description" content="One async Python interface over 30+ document-parsing engines — PDF, DOCX, XLSX, HTML, images → structured, LLM-ready markdown/JSON, with extension-aware routing and automatic fallback. Open source, MIT.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="canonical" href="https://docfold.xyz/">
 
 <!-- Open Graph / Twitter -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="Docfold — turn any document into structured data">
-<meta property="og:description" content="One async Python interface over 20+ document-parsing engines, with extension-aware routing, automatic fallback, and LLM-ready output.">
+<meta property="og:description" content="One async Python interface over 30+ document-parsing engines, with extension-aware routing, automatic fallback, and LLM-ready output.">
 <meta property="og:url" content="https://docfold.xyz/">
 <meta property="og:image" content="https://docfold.xyz/assets/social-card.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Docfold — turn any document into structured data">
-<meta name="twitter:description" content="One async Python interface over 20+ document-parsing engines, with extension-aware routing, automatic fallback, and LLM-ready output.">
+<meta name="twitter:description" content="One async Python interface over 30+ document-parsing engines, with extension-aware routing, automatic fallback, and LLM-ready output.">
 <meta name="twitter:image" content="https://docfold.xyz/assets/social-card.png">
 
 <style>
@@ -206,7 +206,7 @@
 <header class="hero" id="top">
   <img class="logo" src="assets/favicon.svg" alt="">
   <h1>Turn any document into structured data.</h1>
-  <p class="tag">One async Python interface over <strong>20+ parsing engines</strong> — PDF, DOCX, XLSX, HTML, images → LLM-ready markdown/JSON, with extension-aware routing and automatic fallback. Open source, MIT.</p>
+  <p class="tag">One async Python interface over <strong>30+ parsing engines</strong> — PDF, DOCX, XLSX, HTML, images → LLM-ready markdown/JSON, with extension-aware routing and automatic fallback. Open source, MIT.</p>
 
   <div class="agent-cta">
     <button class="btn btn-primary btn-lg" id="agentPrompt" title="Click to copy"
@@ -222,7 +222,7 @@
     </button>
   </div>
 
-  <p class="stats"><strong>20+ engines</strong> · <strong>local, OCR &amp; cloud tiers</strong> · <strong>built-in evaluation framework</strong> · <strong>350+ tests</strong> · <strong>MIT</strong></p>
+  <p class="stats"><strong>30+ engines</strong> · <strong>local, OCR &amp; cloud tiers</strong> · <strong>built-in evaluation framework</strong> · <strong>500+ tests</strong> · <strong>MIT</strong></p>
   <p class="hero-links"><a href="https://github.com/mihailorama/docfold">⭐ Star on GitHub</a> · <a href="https://pypi.org/project/docfold/">PyPI</a></p>
 </header>
 
@@ -279,7 +279,7 @@
 
 <section id="engines">
   <div class="wrap">
-    <h2>20+ engines, one interface</h2>
+    <h2>30+ engines, one interface</h2>
     <p class="lead">Local engines are free and fast; OCR engines handle scans; cloud engines add managed accuracy. Every engine is an optional extra — install only what you use.</p>
     <div class="engines">
       <div class="engine"><span class="name">PyMuPDF</span> <span class="type">local</span><div class="caps">Fast text + layout from born-digital PDFs</div></div>
@@ -301,6 +301,10 @@
       <div class="engine"><span class="name">AWS Textract</span> <span class="type">cloud</span><div class="caps">Tables and forms at scale</div></div>
       <div class="engine"><span class="name">OpenDataLoader</span> <span class="type">local · java</span><div class="caps">Open-source PDF structure extraction</div></div>
       <div class="engine"><span class="name">Firecrawl</span> <span class="type">cloud</span><div class="caps">Web pages → markdown</div></div>
+      <div class="engine"><span class="name">SoMark OXR</span> <span class="type">self-hosted · gpu</span><div class="caps">1.3B parser, 13 block types with boxes</div></div>
+      <div class="engine"><span class="name">OCRia-nano</span> <span class="type">local · cpu · llamaindex</span><div class="caps">Fast CPU OCR + tables via LiteParse</div></div>
+      <div class="engine"><span class="name">PaddleOCR-VL</span> <span class="type">self-hosted · gpu</span><div class="caps">0.9B VLM, layout + tables + formulas</div></div>
+      <div class="engine"><span class="name">GLM-OCR</span> <span class="type">self-hosted · gpu</span><div class="caps">Region OCR with its own layout pipeline</div></div>
       <div class="engine"><span class="name">Zerox · LiteParse · …</span> <span class="type">more</span><div class="caps">See <code>docfold engines</code> for the full list</div></div>
     </div>
   </div>

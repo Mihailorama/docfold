@@ -35,4 +35,31 @@ docfold does not ship the model, the user pulls it.
 A synthetic Russian КС-2 page, rasterized at 200 dpi. Tesseract (rus) read
 it all, OCRia misread "КС" as Latin "KC", lost "м3" in the table and returned
 Latin "M2". Time: OCRia 5.1 s vs 2.1 s, including model load. One page is no
-benchmark, so the full comparison stays in DOCFOLD-29 point 3.
+benchmark. The real-document run below reverses the picture.
+
+## Benchmark on real КС-2/КС-3 (2026-12-14)
+Documents: Mike's Drive, 66 PDFs. Processed locally, never committed or uploaded.
+lit 2.23.4 run on 12 CPU cores, one process per file, model load included.
+
+- **A. 11 pages that have a text layer**, rasterized at 200 dpi. The text layer
+  is the reference.
+- **B. 14 real scans (25 pages) whose file name holds the act total.** The
+  check is whether that total appears in the OCR text.
+
+| | Tesseract rus, 150 dpi | Tesseract rus, 250 dpi | OCRia-nano-1.5, 250 dpi |
+|---|---:|---:|---:|
+| A: amounts (`1 234,56`) recalled | 21% | 51% | **97%** |
+| A: words recalled (order-free) | 52% | 61% | 61% |
+| A: s/page, median | 4.9 | 6.0 | 7.4 |
+| B: act total found | 11/14 | 12/14 | **13/14** |
+| B: s/page | 3.6 | 5.6 | 6.5 |
+
+Character error rate is not reported. Edit distance against the text layer
+penalises table reading order, so it came out at 0.6-0.9 for all three and
+ranked nothing.
+
+**Recommendation: optional, not default.** For КС documents the amounts are
+the payload, and OCRia keeps them far better than Tesseract at the same CPU
+cost class. It is 1.2-1.8x slower per page, and its license bars competing
+services (DOCFOLD-34). Not compared here: Marker, PP-OCR and LightOnOCR, which
+need the GPU run in DOCFOLD-1.

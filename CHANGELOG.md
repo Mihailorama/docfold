@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-14
+
 ### Changed
 
 - **`liteparse` pins `--ocr-backend tesseract`** (DOCFOLD-29): LiteParse switches to OCRia-nano by default once its models are pulled, which would change results and the license terms without notice.

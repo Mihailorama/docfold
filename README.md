@@ -6,7 +6,7 @@
 [![CI](https://github.com/mihailorama/docfold/actions/workflows/ci.yml/badge.svg)](https://github.com/mihailorama/docfold/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/tests-175%20passed-brightgreen.svg)](#)
 
-**Turn any document into structured data.** Unified Python toolkit for document structuring — one interface, 20+ engines, built-in benchmarks, CLI, and an MCP server for AI agents.
+**Turn any document into structured data.** Unified Python toolkit for document structuring — one interface, 30+ engines, built-in benchmarks, CLI, and an MCP server for AI agents.
 
 Docfold is the open-source extraction engine from [Datatera.ai](https://datatera.ai) — extracted from our commercial enterprise AI data platform and battle-tested in production with enterprise clients across finance, insurance, and mining.
 

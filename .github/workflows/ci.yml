@@ -6,6 +6,9 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
+  # tag-release.yml pushes the tag with GITHUB_TOKEN, which starts no workflow;
+  # then run: gh workflow run ci.yml --ref vX.Y.Z
+  workflow_dispatch:
 
 jobs:
   test:
@@ -74,7 +77,7 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/v')
 
     permissions:
       id-token: write

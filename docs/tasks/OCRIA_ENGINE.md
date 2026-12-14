@@ -7,6 +7,8 @@ created: "2026-12-14"
 
 # Feature: OCRia engine (DOCFOLD-29)
 
+Plane: [DOCFOLD-29](https://tasks.aiagentlbs.com/sg/browse/DOCFOLD-29/). Follow-ups: release [DOCFOLD-33](https://tasks.aiagentlbs.com/sg/browse/DOCFOLD-33/), license review [DOCFOLD-34](https://tasks.aiagentlbs.com/sg/browse/DOCFOLD-34/).
+
 ## Problem
 LlamaIndex shipped OCRia-nano-1.5 (32M params, CPU, ONNX) as LiteParse's own
 OCR, table and layout backend. Once `lit models pull ocria-nano` has run,

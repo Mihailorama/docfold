@@ -7,6 +7,8 @@ created: "2026-12-12"
 
 # Feature: OXR engine (DOCFOLD-8)
 
+Plane: [DOCFOLD-8](https://tasks.aiagentlbs.com/sg/browse/DOCFOLD-8/). Follow-ups: release [DOCFOLD-33](https://tasks.aiagentlbs.com/sg/browse/DOCFOLD-33/), license review [DOCFOLD-34](https://tasks.aiagentlbs.com/sg/browse/DOCFOLD-34/).
+
 ## Problem
 [SoMark OXR-1.0](https://github.com/SoMarkAI/OXR) is a 1.3B document parser
 (layout model + recognition with reading order, 13 block types with boxes:

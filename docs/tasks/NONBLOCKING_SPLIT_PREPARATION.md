@@ -41,8 +41,15 @@ Validation: the timer regression failed before implementation (1.475 s).
 The first isolated version exposed a cold parent-side PyMuPDF import; a fresh
 Python subprocess regression now ensures the built-in path never imports it in
 the caller. Further RED checks reproduced wrong page counts after text failure
-and wrong relative-path resolution in a persistent child. All 30 focused tests
+and wrong relative-path resolution in a persistent child. All 31 focused tests
 passed after the fixes, including propagation of dependency/executor setup errors
 instead of inventing an unknown page count. External downstream-fixture evidence
 stays in the owning task, outside this public repository. These library checks do
 not constitute a web-service load acceptance.
+
+
+Metadata preparation and each built-in classifier open the file independently in
+the child. In particular, a heuristic-to-LLM chain re-opens it. This is accepted
+for now to preserve the classifier contract without sharing native PDF handles;
+optimize it only if measured preparation I/O warrants that extra lifecycle.
+The missing-image guard uses an explicit exception and also runs under Python -O.

@@ -531,3 +531,9 @@ async def test_second_open_failure_keeps_known_range_and_reports_fallback(
     assert result.pages == 2 and result.method == "fallback"
     assert result.documents[0].pages == "1-2" and result.error
     assert calls == []
+
+
+def test_missing_prepared_image_raises_an_explicit_error():
+    classifier = ds.LLMPageClassifier(["test/vision"])
+    with pytest.raises(ValueError, match="Missing prepared page image"):
+        classifier._page_part(ds._PreparedPage(""), 1, False)

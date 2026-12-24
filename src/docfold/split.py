@@ -496,7 +496,8 @@ class LLMPageClassifier:
                 text = f"{text[:1500]} … {text[-300:]}"
             return [{"type": "text", "text": f"--- PAGE {number} ---\n{text}"}]
         url = page.image if isinstance(page, _PreparedPage) else _page_image(page, self.image_dpi)
-        assert url is not None, "Missing prepared page image"
+        if url is None:
+            raise ValueError("Missing prepared page image")
         return [
             {"type": "text", "text": f"--- PAGE {number} --- (image)"},
             {"type": "image_url", "image_url": {"url": url}},

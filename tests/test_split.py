@@ -272,3 +272,262 @@ async def test_text_starting_with_bm_is_not_called_a_bmp(tmp_path):
     path.write_bytes(b"BMW invoice, plain text")
     with pytest.raises(ValueError, match="not a PDF.*unknown"):
         ds.cut_pages(str(path), "1")
+
+
+def _slow_pdf_text():
+    """The same deterministic expensive preparation in the parent and spawned child."""
+    import time
+
+    original = ds._page_text
+
+    def slow(page):
+        time.sleep(0.15)
+        return original(page)
+
+    ds._page_text = slow
+
+
+async def test_seven_page_preparation_does_not_block_loop_or_move_model_calls(
+    tmp_path, monkeypatch,
+):
+    import asyncio
+    import contextlib
+    import multiprocessing
+    import os
+    import time
+    from concurrent.futures import ProcessPoolExecutor
+
+    src = _pdf(tmp_path / "seven.pdf", [""] * 7)
+    original = ds._page_text
+
+    def slow(page):
+        time.sleep(0.15)
+        return original(page)
+
+    monkeypatch.setattr(ds, "_page_text", slow)
+    pool = ProcessPoolExecutor(
+        max_workers=1, mp_context=multiprocessing.get_context("spawn"), initializer=_slow_pdf_text,
+    )
+    monkeypatch.setattr(ds, "_pdf_executor", lambda: pool, raising=False)
+    parent = os.getpid()
+    calls = []
+    lags = []
+
+    async def completion(**kwargs):
+        assert os.getpid() == parent
+        assert kwargs["model"] == "test/vision" and kwargs["temperature"] == 0
+        page = int(kwargs["messages"][1]["content"][1]["text"].split()[2])
+        calls.append(page)
+        await asyncio.sleep(0)
+        return _answer([{"page": page, "title": f"Invoice {page}", "type": "Invoice", "new": True}])
+
+    async def timer():
+        while True:
+            started = time.monotonic()
+            await asyncio.sleep(0.01)
+            lags.append(time.monotonic() - started - 0.01)
+
+    clock = asyncio.create_task(timer())
+    await asyncio.sleep(0)
+    try:
+        result = await ds.split_document(
+            src, ["Invoice"], [ds.LLMPageClassifier(["test/vision"], acompletion=completion)],
+        )
+        await asyncio.sleep(0.02)
+    finally:
+        clock.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await clock
+        pool.shutdown()
+    assert lags and max(lags) < 0.5, f"event loop blocked for {max(lags):.3f}s"
+    assert result.pages == 7 and result.method == "llm"
+    assert sorted(calls) == list(range(1, 8))
+    assert [d.pages for d in result.documents] == [f"{n}-{n}" for n in range(1, 8)]
+
+
+async def test_custom_classifier_still_receives_a_native_document(tmp_path):
+    class Custom:
+        name = "custom"
+
+        async def label(self, doc, types):
+            assert isinstance(doc, pymupdf.Document)
+            return {1: {"page": 1, "title": "Invoice", "type": types[0], "new": True}}
+
+    src = _pdf(tmp_path / "custom.pdf", ["Invoice No. 1"])
+    result = await ds.split_document(src, ["Invoice"], [Custom()])
+    assert result.method == "custom" and result.documents[0].type == "Invoice"
+
+
+async def test_prepared_model_payload_matches_native_document_contract(tmp_path):
+    src = _pdf(tmp_path / "mixed.pdf", [
+        "Invoice No. 1 with a sufficiently long text layer for a batch", "",
+    ])
+    calls = []
+
+    async def completion(**kwargs):
+        calls.append(kwargs)
+        page = int(kwargs["messages"][1]["content"][1]["text"].split()[2])
+        return _answer([{"page": page, "title": f"Invoice {page}", "type": "Invoice", "new": True}])
+
+    classifier = ds.LLMPageClassifier(["test/vision"], acompletion=completion)
+    with pymupdf.open(src) as doc:
+        await classifier.label(doc, ["Invoice"])
+    native = calls[:]
+    calls.clear()
+    result = await ds.split_document(src, ["Invoice"], [classifier])
+    assert calls == native
+    assert result.pages == 2 and result.method == "llm"
+
+
+def _abort_pdf_child():
+    import os
+
+    os._exit(17)
+
+
+async def test_failed_preparation_child_is_not_replayed_and_next_request_recovers(
+    tmp_path, monkeypatch,
+):
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures.process import BrokenProcessPool
+
+    src = _pdf(tmp_path / "valid.pdf", ["one", "two"])
+    previous = ds._PDF_POOL
+    broken = ProcessPoolExecutor(
+        max_workers=1, mp_context=multiprocessing.get_context("spawn"),
+        initializer=_abort_pdf_child,
+    )
+    monkeypatch.setattr(ds, "_PDF_POOL", broken)
+    try:
+        # Unknown page count must not turn a valid multi-page file into a one-page fallback.
+        with pytest.raises(BrokenProcessPool):
+            await ds.split_document(src, [], [])
+        assert ds._PDF_POOL is None
+        result = await ds.split_document(src, [], [])
+        assert result.pages == 2 and result.method == "single"
+    finally:
+        if ds._PDF_POOL is not None and ds._PDF_POOL is not previous:
+            ds._PDF_POOL.shutdown()
+        broken.shutdown()
+        ds._PDF_POOL = previous
+
+
+def _fail_pdf_text():
+    def fail(page):
+        raise ValueError("synthetic text extraction failed")
+
+    ds._page_text = fail
+
+
+async def test_text_preparation_failure_preserves_known_page_count(tmp_path, monkeypatch):
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    src = _pdf(tmp_path / "valid.pdf", ["one", "two"])
+    with ProcessPoolExecutor(
+        max_workers=1, mp_context=multiprocessing.get_context("spawn"), initializer=_fail_pdf_text,
+    ) as pool:
+        monkeypatch.setattr(ds, "_pdf_executor", lambda: pool)
+        result = await ds.split_document(src, ["Invoice"], [ds.TextPageClassifier()])
+    assert result.pages == 2 and result.method == "fallback"
+    assert result.documents[0].pages == "1-2"
+    assert result.error and "synthetic text extraction failed" in result.error
+
+
+async def test_persistent_preparation_process_uses_the_callers_current_directory(
+    tmp_path, monkeypatch,
+):
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    _pdf(first / "same.pdf", ["one"])
+    _pdf(second / "same.pdf", ["one", "two"])
+    with ProcessPoolExecutor(
+        max_workers=1, mp_context=multiprocessing.get_context("spawn"),
+    ) as pool:
+        monkeypatch.setattr(ds, "_pdf_executor", lambda: pool)
+        monkeypatch.chdir(first)
+        assert (await ds.split_document("same.pdf", [], [])).pages == 1
+        monkeypatch.chdir(second)
+        assert (await ds.split_document("same.pdf", [], [])).pages == 2
+
+
+def test_first_split_imports_pdf_library_only_in_the_preparation_child(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    src = _pdf(tmp_path / "cold.pdf", ["one", "two"])
+    script = tmp_path / "cold_split.py"
+    script.write_text(
+        "import asyncio, sys\n"
+        "from docfold.split import split_document\n"
+        "async def main():\n"
+        "    assert 'pymupdf' not in sys.modules\n"
+        "    result = await split_document(sys.argv[1], [], [])\n"
+        "    assert result.pages == 2\n"
+        "    assert 'pymupdf' not in sys.modules\n"
+        "if __name__ == '__main__':\n"
+        "    asyncio.run(main())\n"
+    )
+    subprocess.run(
+        [sys.executable, str(script), src], env=os.environ.copy(), check=True, timeout=30,
+    )
+
+
+@pytest.mark.parametrize("error", [ModuleNotFoundError("missing PDF dependency"),
+                                   RuntimeError("executor startup failed")])
+async def test_preparation_environment_failure_never_invents_page_count(
+    tmp_path, monkeypatch, error,
+):
+    src = _pdf(tmp_path / "valid.pdf", ["one", "two"])
+
+    async def unavailable(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(ds, "_prepare_pdf", unavailable)
+    with pytest.raises(type(error), match=str(error)):
+        await ds.split_document(src, [], [])
+
+
+async def test_unreadable_pdf_keeps_the_existing_whole_file_fallback(tmp_path):
+    path = tmp_path / "damaged.pdf"
+    path.write_bytes(b"%PDF-1.7\nthis is not a readable PDF")
+    result = await ds.split_document(str(path), ["Invoice"], [])
+    assert result.pages == 1 and result.method == "single"
+
+
+@pytest.mark.parametrize("change", ["missing", "invalid"])
+async def test_second_open_failure_keeps_known_range_and_reports_fallback(
+    tmp_path, monkeypatch, change,
+):
+    from pathlib import Path
+
+    src = _pdf(tmp_path / "changing.pdf", ["one", "two"])
+    prepare = ds._prepare_pdf
+    calls = []
+
+    async def disappear_after_metadata(*args, **kwargs):
+        doc = await prepare(*args, **kwargs)
+        if kwargs.get("read_pages") is False:
+            if change == "missing":
+                Path(src).unlink()
+            else:
+                Path(src).write_bytes(b"%PDF-1.7\nnot readable")
+        return doc
+
+    async def completion(**kwargs):
+        calls.append(kwargs)
+        raise AssertionError("no model call after preparation failure")
+
+    monkeypatch.setattr(ds, "_prepare_pdf", disappear_after_metadata)
+    result = await ds.split_document(
+        src, ["Invoice"], [ds.LLMPageClassifier(["test/vision"], acompletion=completion)],
+    )
+    assert result.pages == 2 and result.method == "fallback"
+    assert result.documents[0].pages == "1-2" and result.error
+    assert calls == []

@@ -26,9 +26,15 @@ import asyncio
 import base64
 import json
 import logging
+import multiprocessing
+import os
 import re
 from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import nullcontext
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -156,6 +162,96 @@ def _page_text(page: Any) -> str:
     return " ".join(page.get_text().split())
 
 
+@dataclass
+class _PreparedPage:
+    text: str
+    image: str | None = None
+
+
+@dataclass
+class _PreparedPDF:
+    path: str
+    page_count: int
+    is_pdf: bool
+    pages: list[_PreparedPage]
+
+    def __getitem__(self, index: int) -> _PreparedPage:
+        return self.pages[index]
+
+
+_PDF_POOL: ProcessPoolExecutor | None = None
+_PDF_POOL_LOCK = Lock()
+
+
+def _pdf_executor() -> ProcessPoolExecutor:
+    global _PDF_POOL
+    with _PDF_POOL_LOCK:
+        if _PDF_POOL is None:
+            # Spawn avoids inheriting a web worker's event loop, threads or PDF state.
+            _PDF_POOL = ProcessPoolExecutor(
+                max_workers=1, mp_context=multiprocessing.get_context("spawn"),
+            )
+        return _PDF_POOL
+
+
+def _page_image(page: Any, dpi: int) -> str:
+    import pymupdf
+
+    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
+    return "data:image/jpeg;base64," + base64.b64encode(pix.tobytes("jpeg")).decode()
+
+
+def _read_pdf(
+    path: str, max_pages: int, read_pages: bool, dpi: int | None, min_text_chars: int,
+) -> _PreparedPDF:
+    import pymupdf
+
+    try:
+        _require_pdf(path)
+    except OSError:
+        if read_pages:
+            raise
+        return _PreparedPDF(path, 1, False, [])
+    try:
+        document = pymupdf.open(path)
+    except (pymupdf.FileNotFoundError, pymupdf.FileDataError):
+        if read_pages:
+            raise
+        return _PreparedPDF(path, 1, False, [])
+    with document as doc:
+        if read_pages and (not doc.is_pdf or doc.page_count != max_pages):
+            raise ValueError("PDF changed after metadata preparation")
+        pages = []
+        if doc.is_pdf and read_pages and 0 < doc.page_count <= max_pages:
+            for page in doc:
+                text = _page_text(page)
+                image = None
+                if dpi is not None and len(text.replace(" ", "")) < min_text_chars:
+                    image = _page_image(page, dpi)
+                pages.append(_PreparedPage(text, image))
+        return _PreparedPDF(path, doc.page_count, doc.is_pdf, pages)
+
+
+async def _prepare_pdf(
+    path: str, max_pages: int, read_pages: bool = True,
+    dpi: int | None = None, min_text_chars: int = MIN_TEXT_CHARS,
+) -> _PreparedPDF:
+    global _PDF_POOL
+    path = os.path.abspath(path)
+    pool = _pdf_executor()
+    try:
+        return await asyncio.get_running_loop().run_in_executor(
+            pool, _read_pdf, path, max_pages, read_pages, dpi, min_text_chars,
+        )
+    except BrokenProcessPool:
+        # Fail this preparation; a later request may create a healthy child, without replay.
+        with _PDF_POOL_LOCK:
+            if _PDF_POOL is pool:
+                _PDF_POOL = None
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+
+
 # --------------------------------------------------------------------------- grouping
 
 
@@ -246,7 +342,11 @@ class TextPageClassifier:
         self.min_text_chars = min_text_chars
 
     async def label(self, doc: Any, types: Sequence[str]) -> dict[int, Label]:
-        texts = [_page_text(page) for page in doc]
+        if isinstance(doc, _PreparedPDF):
+            doc = await _prepare_pdf(doc.path, doc.page_count)
+            texts = [page.text for page in doc.pages]
+        else:
+            texts = [_page_text(page) for page in doc]
         if any(len(t) < self.min_text_chars for t in texts):
             raise Abstain("no_text")
         aliases = _type_aliases(types)
@@ -358,7 +458,15 @@ class LLMPageClassifier:
         return self._acompletion
 
     async def label(self, doc: Any, types: Sequence[str]) -> dict[int, Label]:
-        has_text = [len(_page_text(page).replace(" ", "")) >= self.min_text_chars for page in doc]
+        if isinstance(doc, _PreparedPDF):
+            doc = await _prepare_pdf(
+                doc.path, doc.page_count,
+                dpi=self.image_dpi if any(m["vision"] for m in self.models) else None,
+                min_text_chars=self.min_text_chars,
+            )
+            has_text = [len(p.text.replace(" ", "")) >= self.min_text_chars for p in doc.pages]
+        else:
+            has_text = [len(_page_text(p).replace(" ", "")) >= self.min_text_chars for p in doc]
         if not all(has_text) and not any(m["vision"] for m in self.models):
             raise Abstain("no_vision")
         chunks: list[list[int]] = []
@@ -382,15 +490,13 @@ class LLMPageClassifier:
         return labels
 
     def _page_part(self, page: Any, number: int, has_text: bool) -> list[dict[str, Any]]:
-        import pymupdf
-
         if has_text:
-            text = _page_text(page)
+            text = page.text if isinstance(page, _PreparedPage) else _page_text(page)
             if len(text) > 1800:
                 text = f"{text[:1500]} … {text[-300:]}"
             return [{"type": "text", "text": f"--- PAGE {number} ---\n{text}"}]
-        pix = page.get_pixmap(dpi=self.image_dpi, colorspace=pymupdf.csGRAY)
-        url = "data:image/jpeg;base64," + base64.b64encode(pix.tobytes("jpeg")).decode()
+        url = page.image if isinstance(page, _PreparedPage) else _page_image(page, self.image_dpi)
+        assert url is not None, "Missing prepared page image"
         return [
             {"type": "text", "text": f"--- PAGE {number} --- (image)"},
             {"type": "image_url", "image_url": {"url": url}},
@@ -469,22 +575,28 @@ async def split_document(
 
     *classifiers* run in order; the first that labels the pages wins. A classifier is any
     object with ``name`` and ``async label(doc, types) -> {page: label}`` that raises
-    ``Abstain`` to pass. Failures never raise: the file comes back as one untyped document.
-    The one exception is input that is not a PDF (by magic bytes): ``ValueError`` naming
-    the detected type.
+    ``Abstain`` to pass. Classifier failures return one untyped document.
+    Input that is not a PDF (by magic bytes) raises ``ValueError`` naming its type.
+    Preparation setup/dependency/process failures propagate while the page count is
+    still unknown rather than inventing a one-page range. A later request can start
+    a fresh child without replaying this one.
     """
-    import pymupdf
-
     types = [t for t in dict.fromkeys(str(t).strip() for t in document_types or []) if t]
     try:
         _require_pdf(file_path)
     except OSError:  # unreadable files are read whole
         return _single(1, "single")
-    try:
-        doc = pymupdf.open(file_path)
-    except Exception:  # noqa: BLE001 (unreadable files are read whole)
-        return _single(1, "single")
-    with doc:
+    if all(type(c) in (TextPageClassifier, LLMPageClassifier) for c in classifiers):
+        context: Any = nullcontext(await _prepare_pdf(file_path, max_pages, read_pages=False))
+    else:
+        # shortcut: custom classifiers retain their native Document contract and scheduling.
+        import pymupdf
+
+        try:
+            context = pymupdf.open(file_path)
+        except Exception:  # noqa: BLE001 (unreadable files are read whole)
+            return _single(1, "single")
+    with context as doc:
         page_count = doc.page_count
         if not doc.is_pdf or page_count < 1 or not types:
             return _single(page_count, "single")

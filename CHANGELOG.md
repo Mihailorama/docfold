@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-24
+
+### Fixed
+
+- Built-in PDF splitting prepares text and page images in one bounded spawned process per host process, keeping asyncio event loops responsive and model calls in the caller. Custom classifiers retain their native document contract. A failed preparation child is replaced for a later request without replaying the failed work or inventing an unknown page count.
+
 ## [0.11.0] - 2026-12-14
 
 ### Changed

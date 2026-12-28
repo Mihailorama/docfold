@@ -55,6 +55,27 @@ class TestTableF1:
         f1 = compute_table_f1(predicted, reference)
         assert 0 < f1 < 1.0
 
+    def test_swapped_columns(self):
+        assert compute_table_f1([[["b", "a"]]], [[["a", "b"]]]) == 0.0
+
+    def test_swapped_rows(self):
+        assert compute_table_f1([[["b"], ["a"]]], [[["a"], ["b"]]]) == 0.0
+
+    def test_row_instead_of_column(self):
+        assert compute_table_f1([[["a", "b"]]], [[["a"], ["b"]]]) == 0.5
+
+    def test_missing_duplicate(self):
+        assert compute_table_f1([[[" A  B "]]], [[["a b", "a b"]]]) == 2 / 3
+
+    def test_swapped_tables(self):
+        tables = [[["a"]], [["b"]]]
+        assert compute_table_f1(tables[::-1], tables) == 0.0
+
+    def test_extra_or_missing_table(self):
+        tables = [[["a", "b"]], [["a"]]]
+        assert compute_table_f1(tables, tables[:1]) == 4 / 5
+        assert compute_table_f1(tables[:1], tables) == 4 / 5
+
 
 class TestHeadingF1:
     def test_perfect(self):

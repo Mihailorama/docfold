@@ -6,6 +6,8 @@ from unittest.mock import patch
 import pytest
 
 from docfold.engines.base import DocumentEngine, EngineResult, OutputFormat
+from docfold.engines.liteparse_engine import LiteParseEngine
+from docfold.engines.oxr_engine import OXREngine
 from docfold.engines.router import EngineRouter
 
 # ---------------------------------------------------------------------------
@@ -95,6 +97,37 @@ class TestSelect:
         r = EngineRouter([FakeEngine("pdf_only", {"pdf"}, available=True)])
         with pytest.raises(ValueError, match="No available engine"):
             r.select("file.xyz")
+
+
+class TestOptInEngines:
+    @pytest.fixture
+    def restricted(self):
+        engine = FakeEngine("restricted", {"pdf"})
+        engine.auto_select = False
+        return engine
+
+    def test_adapter_defaults(self):
+        assert LiteParseEngine().auto_select
+        assert not LiteParseEngine(ocr_backend="ocria-nano").auto_select
+        assert not OXREngine().auto_select
+
+    def test_last_remaining_engine_requires_opt_in(self, restricted):
+        router = EngineRouter([restricted])
+        with pytest.raises(ValueError, match="No available engine"):
+            router.select("test.pdf")
+        assert router.select("test.pdf", engine_hint="restricted") is restricted
+
+    async def test_default_and_named_comparison(self, restricted):
+        router = EngineRouter([restricted, FakeEngine("regular", {"pdf"})])
+        assert list(await router.compare("test.pdf")) == ["regular"]
+        assert list(await router.compare("test.pdf", engines=["restricted"])) == ["restricted"]
+
+    async def test_allowed_list_opts_in(self, restricted):
+        router = EngineRouter(
+            [restricted, FakeEngine("regular", {"pdf"})], allowed_engines={"restricted"}
+        )
+        assert router.select("test.pdf") is restricted
+        assert list(await router.compare("test.pdf")) == ["restricted"]
 
 
 class TestProcess:

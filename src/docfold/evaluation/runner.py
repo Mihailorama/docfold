@@ -73,7 +73,7 @@ class EvaluationRunner:
         """Run the full evaluation.
 
         Args:
-            engines: Engine names to evaluate (None = all available).
+            engines: Engine names to evaluate (defaults to automatically eligible engines).
             categories: Document categories to include (None = all).
         """
         report = EvaluationReport(
@@ -83,9 +83,7 @@ class EvaluationRunner:
         gt_files = self._discover_ground_truth(categories)
         logger.info("Found %d ground-truth documents", len(gt_files))
 
-        available_engines = engines or [
-            e["name"] for e in self.router.list_engines() if e["available"]
-        ]
+        available_engines = engines or [e.name for e in self.router._eligible_engines()]
 
         for doc_path, gt_path in gt_files:
             gt = self._load_ground_truth(gt_path)

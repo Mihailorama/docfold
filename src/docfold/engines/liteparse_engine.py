@@ -55,6 +55,7 @@ class LiteParseEngine(DocumentEngine):
         # Pinned: once `lit models pull ocria-nano` ran, lit would silently switch
         # to OCRia, whose license bars competing parsing services (DOCFOLD-29).
         self._ocr_backend = ocr_backend
+        self.auto_select = ocr_backend != "ocria-nano"
         self._cli_path = cli_path
         self._ocr_enabled = ocr_enabled
         self._ocr_language = ocr_language

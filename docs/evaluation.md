@@ -94,7 +94,7 @@ Edit distance at the word level, normalized by reference word count. Lower is be
 
 ### Table F1
 
-Precision/recall at the cell level across all tables. Higher is better.
+Cell-level F1. Tables pair in document order, and a cell counts only at the same row, column and normalized text. Higher is better. An inserted or dropped row shifts every row below it, so they score as misses.
 
 - **Perfect match**: 1.0
 - **No tables detected**: 0.0

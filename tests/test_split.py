@@ -413,6 +413,25 @@ async def test_failed_preparation_child_is_not_replayed_and_next_request_recover
         ds._PDF_POOL = previous
 
 
+def _crash_on_pdf_text():
+    ds._page_text = lambda page: _abort_pdf_child()
+
+
+async def test_worker_crash_after_metadata_stops_classification(tmp_path, monkeypatch):
+    from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures.process import BrokenProcessPool
+
+    def pool_with_crashing_reader(**kwargs):
+        return ProcessPoolExecutor(initializer=_crash_on_pdf_text, **kwargs)
+
+    src = _pdf(tmp_path / "valid.pdf", ["one", "two"])
+    monkeypatch.setattr(ds, "_PDF_POOL", None)
+    monkeypatch.setattr(ds, "ProcessPoolExecutor", pool_with_crashing_reader)
+    with pytest.raises(BrokenProcessPool):
+        await ds.split_document(src, ["Invoice"], [ds.TextPageClassifier()])
+    assert ds._PDF_POOL is None
+
+
 def _fail_pdf_text():
     def fail(page):
         raise ValueError("synthetic text extraction failed")
@@ -454,6 +473,28 @@ async def test_persistent_preparation_process_uses_the_callers_current_directory
         assert (await ds.split_document("same.pdf", [], [])).pages == 1
         monkeypatch.chdir(second)
         assert (await ds.split_document("same.pdf", [], [])).pages == 2
+
+
+def test_unguarded_script_splits_pdf_twice_and_warns_once(tmp_path):
+    import subprocess
+    import sys
+
+    src = _pdf(tmp_path / "merged.pdf", ["Invoice No. 1", "Act No. 2"])
+    script = tmp_path / "unguarded.py"
+    script.write_text(
+        "import asyncio, sys\n"
+        "from docfold.split import TextPageClassifier, split_document\n"
+        "for _ in range(2):\n"
+        "    result = asyncio.run(split_document(sys.argv[1], ['Invoice', 'Act'],\n"
+        "                                        [TextPageClassifier(min_text_chars=1)]))\n"
+        "    print(result.method, [(d.type, d.pages) for d in result.documents])\n"
+    )
+    run = subprocess.run(
+        [sys.executable, str(script), src], capture_output=True, text=True, timeout=30,
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines() == ["heuristic [('Invoice', '1-1'), ('Act', '2-2')]"] * 2
+    assert run.stderr.count("PDF process pool") == 1
 
 
 def test_first_split_imports_pdf_library_only_in_the_preparation_child(tmp_path):

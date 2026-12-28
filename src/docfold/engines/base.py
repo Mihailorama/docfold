@@ -147,6 +147,9 @@ class EngineResult:
 class DocumentEngine(ABC):
     """Abstract base class that every engine adapter must implement."""
 
+    auto_select: bool = True
+    """Set to False to require callers to name this engine explicitly."""
+
     @property
     @abstractmethod
     def name(self) -> str:

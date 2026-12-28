@@ -48,6 +48,22 @@ def short_gate(result, file_path):
     return None if len(result.content) >= 10 else "too_short"
 
 
+async def test_automatic_fallback_skips_opt_in_engine():
+    restricted = ScriptedEngine("restricted", "opt-in text")
+    restricted.auto_select = False
+    engines = [
+        ScriptedEngine("primary", RuntimeError("boom")),
+        restricted,
+        ScriptedEngine("regular", "fallback text"),
+    ]
+    result = await EngineRouter(engines).process("x.pdf")
+    assert restricted.calls == 0
+    assert [a["engine"] for a in result.fallback_chain] == ["primary", "regular"]
+
+    router = EngineRouter(engines, allowed_engines={"primary", "restricted"})
+    assert (await router.process("x.pdf")).engine_name == "restricted"
+
+
 async def test_chain_recorded_without_gate():
     router = EngineRouter([
         ScriptedEngine("a", RuntimeError("boom")),

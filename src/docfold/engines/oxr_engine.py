@@ -36,6 +36,8 @@ _SUPPORTED_EXTENSIONS = {"pdf", "png", "jpg", "jpeg", "bmp", "tiff", "tif", "web
 class OXREngine(DocumentEngine):
     """Adapter for a self-hosted SoMark OXR server."""
 
+    auto_select = False
+
     def __init__(
         self, base_url: str | None = None, api_key: str | None = None, *, timeout: int = 300
     ) -> None:

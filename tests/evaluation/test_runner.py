@@ -105,6 +105,15 @@ class TestEvaluationRunner:
         assert report.scores[0].document_id == "inv_001"
 
     @pytest.mark.asyncio
+    async def test_opt_in_engine_requires_a_name(self, dataset_dir):
+        engine = StubEngine()
+        engine.auto_select = False
+        runner = EvaluationRunner(EngineRouter([engine]), dataset_path=str(dataset_dir))
+        assert (await runner.run()).scores == []
+        report = await runner.run(engines=["stub"])
+        assert report.scores[0].error is None
+
+    @pytest.mark.asyncio
     async def test_perfect_match_scores(self, runner):
         report = await runner.run()
         score = report.scores[0]

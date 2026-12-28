@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> None:
     compare_p.add_argument("file", help="Path to the input document")
     compare_p.add_argument(
         "-e", "--engines",
-        help="Comma-separated engine names. Default: all available.",
+        help="Comma-separated engine names. By default, skip opt-in engines.",
     )
 
     # --- evaluate ---
@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> None:
     eval_p.add_argument("dataset", help="Path to evaluation dataset directory")
     eval_p.add_argument(
         "-e", "--engines",
-        help="Comma-separated engine names. Default: all available.",
+        help="Comma-separated engine names. By default, skip opt-in engines.",
     )
     eval_p.add_argument(
         "-o", "--output",

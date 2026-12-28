@@ -83,7 +83,7 @@ print(result.content)       # Markdown output
 print(result.engine_name)   # Which engine was used
 print(result.processing_time_ms)
 
-# Compare all engines on the same document
+# Compare eligible engines on the same document
 results = await router.compare("invoice.pdf")
 for name, res in results.items():
     print(f"{name}: {len(res.content)} chars in {res.processing_time_ms}ms")
@@ -152,8 +152,13 @@ layout pipeline, with the model on the same kind of server:
 For `minicpm_ocr` behind llama-server or Ollama, also set
 `DOCFOLD_MINICPM_OCR_BACKEND=llamacpp` (or `ollama`); the SDK default is vLLM.
 
+`ocria` and `oxr` require explicit opt-in. Automatic selection, fallback, comparison and
+evaluation skip both by default. To opt in, name the engine with `--engine` or include it
+in `--engines`. In Python, use `engine_hint`, `allowed_engines` or an explicit list such as
+`router.compare("invoice.pdf", engines=["ocria"])`.
+
 `ocria` is LiteParse with LlamaIndex's CPU models [OCRia-nano-1.5](https://huggingface.co/llamaindex/OCRia-nano)
-(`lit models pull ocria-nano` once). It is never picked automatically, use `--engine ocria`. The
+(`lit models pull ocria-nano` once). Use `--engine ocria`. The
 plain `liteparse` engine pins Tesseract, even after the models are pulled. License: modified Open
 RAIL-M. It bars use above USD 2M revenue or funding, and in any document parsing, OCR or
 extraction product that competes with LlamaParse, whatever your size. Evaluation and benchmarks
@@ -161,7 +166,7 @@ are allowed.
 
 `oxr` calls a self-hosted [SoMark OXR-1.0](https://github.com/SoMarkAI/OXR) server
 (`DOCFOLD_OXR_URL=http://localhost:8000/v1`, their docker image) and returns Markdown
-plus 13 typed blocks with boxes. It is never picked automatically, use `--engine oxr`.
+plus 13 typed blocks with boxes. Use `--engine oxr`.
 License: Apache-2.0 plus extra terms. Above USD 2M funding or revenue you need their
 commercial license, and serving third parties requires a visible "Powered by SoMark OXR" link.
 

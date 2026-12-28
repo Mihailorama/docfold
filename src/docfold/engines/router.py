@@ -207,14 +207,18 @@ class EngineRouter:
         return _EXTENSION_PRIORITY.get(ext, _DEFAULT_FALLBACK)
 
     def _is_candidate(self, engine: DocumentEngine, ext: str) -> bool:
-        """Check if *engine* is available and passes the allowed filter."""
+        """An explicit allowed list also opts in to the engines it names."""
         if not engine.is_available():
-            return False
-        if self._allowed_engines and engine.name not in self._allowed_engines:
             return False
         if ext and ext not in engine.supported_extensions:
             return False
-        return True
+        if self._allowed_engines:
+            return engine.name in self._allowed_engines
+        return engine.auto_select
+
+    def _eligible_engines(self, ext: str = "") -> list[DocumentEngine]:
+        """Default comparison and evaluation targets in registration order."""
+        return [e for e in self._engines.values() if self._is_candidate(e, ext)]
 
     def select(
         self,
@@ -593,8 +597,8 @@ class EngineRouter:
     ) -> dict[str, EngineResult]:
         """Run the same document through multiple engines and return all results.
 
-        If *engines* is ``None``, all available engines that support the
-        file extension are used.
+        If *engines* is ``None``, use engines eligible for automatic selection
+        for this file, including any opted in via ``allowed_engines``.
         """
         ext = Path(file_path).suffix.lstrip(".").lower()
         targets: list[DocumentEngine] = []
@@ -605,11 +609,7 @@ class EngineRouter:
                 if e and e.is_available():
                     targets.append(e)
         else:
-            targets = [
-                e
-                for e in self._engines.values()
-                if e.is_available() and (not ext or ext in e.supported_extensions)
-            ]
+            targets = self._eligible_engines(ext)
 
         results: dict[str, EngineResult] = {}
         for engine in targets:

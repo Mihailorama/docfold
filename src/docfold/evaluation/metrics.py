@@ -42,33 +42,32 @@ def compute_table_f1(
     predicted_tables: list[list[list[str]]],
     reference_tables: list[list[list[str]]],
 ) -> float:
-    """Table detection and cell-level F1 score.
+    """Cell-level F1 for tables paired in document order.
 
-    Each table is represented as a list of rows, each row is a list of cell strings.
-    Returns F1 in [0, 1].
+    A match requires the same row, column and normalized text. All cells count,
+    including those in extra or missing tables.
     """
     if not reference_tables and not predicted_tables:
         return 1.0
     if not reference_tables or not predicted_tables:
         return 0.0
 
-    # Flatten all cells from all tables for a simple cell-level comparison
-    ref_cells = _flatten_tables(reference_tables)
-    pred_cells = _flatten_tables(predicted_tables)
-
-    ref_set = set(ref_cells)
-    pred_set = set(pred_cells)
-
-    if not ref_set and not pred_set:
+    total_cells = sum(
+        len(row)
+        for tables in (predicted_tables, reference_tables)
+        for table in tables
+        for row in table
+    )
+    if not total_cells:
         return 1.0
 
-    tp = len(ref_set & pred_set)
-    precision = tp / len(pred_set) if pred_set else 0.0
-    recall = tp / len(ref_set) if ref_set else 0.0
-
-    if precision + recall == 0:
-        return 0.0
-    return 2 * precision * recall / (precision + recall)
+    matches = sum(
+        _normalize(pred) == _normalize(ref)
+        for pred_table, ref_table in zip(predicted_tables, reference_tables)
+        for pred_row, ref_row in zip(pred_table, ref_table)
+        for pred, ref in zip(pred_row, ref_row)
+    )
+    return 2 * matches / total_cells
 
 
 def compute_heading_f1(
@@ -137,16 +136,6 @@ def compute_reading_order_score(
 def _normalize(text: str) -> str:
     """Lowercase, strip whitespace, collapse spaces."""
     return " ".join(text.lower().split())
-
-
-def _flatten_tables(tables: list[list[list[str]]]) -> list[str]:
-    """Flatten list-of-tables into a list of normalized cell strings."""
-    cells = []
-    for table in tables:
-        for row in table:
-            for cell in row:
-                cells.append(_normalize(cell))
-    return cells
 
 
 def _levenshtein_ratio(predicted: str, reference: str, char_level: bool) -> float:

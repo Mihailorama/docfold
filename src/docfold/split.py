@@ -180,18 +180,40 @@ class _PreparedPDF:
 
 
 _PDF_POOL: ProcessPoolExecutor | None = None
+_PDF_POOL_DISABLED = False
 _PDF_POOL_LOCK = Lock()
+_PDF_READ_LOCK = Lock()
 
 
-def _pdf_executor() -> ProcessPoolExecutor:
-    global _PDF_POOL
+def _pdf_executor() -> ProcessPoolExecutor | None:
+    global _PDF_POOL, _PDF_POOL_DISABLED
     with _PDF_POOL_LOCK:
-        if _PDF_POOL is None:
+        if _PDF_POOL is None and not _PDF_POOL_DISABLED:
             # Spawn avoids inheriting a web worker's event loop, threads or PDF state.
-            _PDF_POOL = ProcessPoolExecutor(
+            pool = ProcessPoolExecutor(
                 max_workers=1, mp_context=multiprocessing.get_context("spawn"),
             )
+            # Only a crash before any PDF is submitted is safe to handle in the caller.
+            try:
+                pool.submit(os.getpid).result()
+            except BrokenProcessPool:
+                pool.shutdown(wait=False, cancel_futures=True)
+                _PDF_POOL_DISABLED = True
+                logger.warning(
+                    "PDF process pool could not start. Using a thread for PDF preparation. "
+                    'Guard script entry points with if __name__ == "__main__":'
+                )
+            else:
+                _PDF_POOL = pool
         return _PDF_POOL
+
+
+def _discard_pdf_pool(pool: ProcessPoolExecutor) -> None:
+    global _PDF_POOL
+    with _PDF_POOL_LOCK:
+        if _PDF_POOL is pool:
+            _PDF_POOL = None
+    pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _page_image(page: Any, dpi: int) -> str:
@@ -236,20 +258,21 @@ async def _prepare_pdf(
     path: str, max_pages: int, read_pages: bool = True,
     dpi: int | None = None, min_text_chars: int = MIN_TEXT_CHARS,
 ) -> _PreparedPDF:
-    global _PDF_POOL
-    path = os.path.abspath(path)
-    pool = _pdf_executor()
-    try:
-        return await asyncio.get_running_loop().run_in_executor(
-            pool, _read_pdf, path, max_pages, read_pages, dpi, min_text_chars,
-        )
-    except BrokenProcessPool:
-        # Fail this preparation; a later request may create a healthy child, without replay.
-        with _PDF_POOL_LOCK:
-            if _PDF_POOL is pool:
-                _PDF_POOL = None
-        pool.shutdown(wait=False, cancel_futures=True)
-        raise
+    args = (os.path.abspath(path), max_pages, read_pages, dpi, min_text_chars)
+    pool = await asyncio.to_thread(_pdf_executor)
+    if pool is not None:
+        try:
+            return await asyncio.get_running_loop().run_in_executor(pool, _read_pdf, *args)
+        except BrokenProcessPool:
+            await asyncio.to_thread(_discard_pdf_pool, pool)
+            raise
+
+    def read_serially() -> _PreparedPDF:
+        # Keep PyMuPDF reads serialized even across different event loops.
+        with _PDF_READ_LOCK:
+            return _read_pdf(*args)
+
+    return await asyncio.to_thread(read_serially)
 
 
 # --------------------------------------------------------------------------- grouping
@@ -578,9 +601,9 @@ async def split_document(
     object with ``name`` and ``async label(doc, types) -> {page: label}`` that raises
     ``Abstain`` to pass. Classifier failures return one untyped document.
     Input that is not a PDF (by magic bytes) raises ``ValueError`` naming its type.
-    Preparation setup/dependency/process failures propagate while the page count is
-    still unknown rather than inventing a one-page range. A later request can start
-    a fresh child without replaying this one.
+    If the process pool cannot start, PDF preparation runs in a thread.
+    A worker crash during a PDF read propagates without replay. A later
+    request can start a fresh worker.
     """
     types = [t for t in dict.fromkeys(str(t).strip() for t in document_types or []) if t]
     try:
@@ -612,6 +635,8 @@ async def split_document(
                 reasons.append(str(why))
                 continue
             except Exception as exc:  # noqa: BLE001
+                if isinstance(exc, BrokenProcessPool) and isinstance(doc, _PreparedPDF):
+                    raise
                 logger.warning("split: %s failed for %s: %s", classifier.name, file_path, exc)
                 error = str(exc)[:300]
                 continue

@@ -268,16 +268,26 @@ abstain: `TextPageClassifier` reads titles and form codes from the text layer wi
 model; `LLMPageClassifier` asks a chat model (scans go one page image per call) and takes
 an ordered fallback chain of LiteLLM models.
 
+In scripts, use the `__main__` guard so the spawned PDF worker can import the file without running the script again.
+
 ```python
+import asyncio
+
 from docfold.split import LLMPageClassifier, TextPageClassifier, cut_pages, split_document
 
-result = await split_document("merged.pdf", ["Invoice", "Act", "UPD"], [
-    TextPageClassifier(),
-    LLMPageClassifier(models=["anthropic/claude-haiku-5-5", "gemini/gemini-3.8-flash"]),
-])
-result.to_dict()
-# {"pages": 15, "method": "llm", "documents": [{"type": "Invoice", "start": 1, "end": 1, "pages": "1-1"}, ...]}
-cut_pages("merged_copy.pdf", "3-4")  # rewrite a copy to one document's pages
+
+async def main():
+    result = await split_document("merged.pdf", ["Invoice", "Act", "UPD"], [
+        TextPageClassifier(),
+        LLMPageClassifier(models=["anthropic/claude-haiku-5-5", "gemini/gemini-3.8-flash"]),
+    ])
+    print(result.to_dict())
+    # {"pages": 15, "method": "llm", "documents": [{"type": "Invoice", "start": 1, "end": 1, "pages": "1-1"}, ...]}
+    cut_pages("merged_copy.pdf", "3-4")  # rewrite a copy to one document's pages
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
 
 Install: `pip install "docfold[split-llm]"` (or `[split]` and pass your own `acompletion=`).

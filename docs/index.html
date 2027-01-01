@@ -152,6 +152,7 @@
   .pip .prompt { color: var(--accent); font-weight: 700; }
   .pip code { overflow-wrap: anywhere; }
   .pip .copy { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .btn .copy { font-size: 12px; font-weight: 500; }
   .pip .copy.ok, .btn-ghost .copy.ok { color: var(--ok); }
 
   /* Agent setup prompt */
@@ -172,6 +173,7 @@
   section { padding: 56px 0; border-top: 1px solid var(--border); scroll-margin-top: 64px; }
   section h2 { font-size: clamp(22px, 3.4vw, 30px); margin: 0 0 8px; letter-spacing: -0.5px; }
   section .lead { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
+  section h2 + .grid2 { margin-top: 24px; }
   .cta-row { display: flex; gap: 14px; flex-wrap: wrap; margin: 28px 0 8px; }
 
   /* Why cards */
@@ -213,10 +215,10 @@
   footer .byline { color: var(--dim); font-size: 13px; margin-top: 26px; }
 
   @media (max-width: 720px) {
-    html { scroll-padding-top: 100px; }
-    section { scroll-margin-top: 100px; }
     .grid2, .engines { grid-template-columns: 1fr; }
-    .topnav .links { gap: 14px; }
+    .topnav .in { padding: 4px 16px; gap: 12px; }
+    .topnav .links { gap: 0 10px; }
+    .topnav .links a { font-size: 13px; padding: 10px 0; }
     .topnav .links a.hide-sm { display: none; }
     .pip { font-size: 13px; padding: 12px; }
     pre { font-size: 13px; padding: 14px 16px; }

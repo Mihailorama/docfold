@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
+from math import isfinite
 from typing import Any
 
 
@@ -45,7 +46,7 @@ class BoundingBox:
     """Block type: ``Text``, ``Image``, ``Table``, ``SectionHeader``, etc."""
 
     bbox: list[float]
-    """Bounding rectangle as ``[x0, y0, x1, y1]`` in PDF points."""
+    """Top-left origin, ordered ``[x0, y0, x1, y1]`` in the engine's page units."""
 
     page: int
     """1-based page number (for display/labels)."""
@@ -63,10 +64,10 @@ class BoundingBox:
     """Per-block confidence score in ``[0, 1]`` (when available)."""
 
     page_width: float | None = None
-    """Page width in PDF points (needed for coordinate normalization)."""
+    """Page width in the same units as ``bbox``, when known."""
 
     page_height: float | None = None
-    """Page height in PDF points (needed for coordinate normalization)."""
+    """Page height in the same units as ``bbox``, when known."""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a plain dict, omitting None optional fields."""
@@ -87,6 +88,22 @@ class BoundingBox:
         if self.page_height is not None:
             d["page_height"] = self.page_height
         return d
+
+
+def bbox_fractions(box: dict[str, Any]) -> list[float] | None:
+    """Return top-left [x0, y0, x1, y1] clipped to [0, 1], or None without geometry."""
+    width, height = box.get("page_width"), box.get("page_height")
+    rect = box.get("bbox")
+    if not all(v and isfinite(v) and v > 0 for v in (width, height)):
+        return None
+    if isinstance(rect, dict):  # Textract stores extents, not opposite corners.
+        if not {"Left", "Top", "Width", "Height"} <= rect.keys():
+            return None
+        x, y = rect["Left"], rect["Top"]
+        rect = [x, y, x + rect["Width"], y + rect["Height"]]
+    if not rect or len(rect) != 4:
+        return None
+    return [min(1.0, max(0.0, v / size)) for v, size in zip(rect, (width, height) * 2)]
 
 
 @dataclass
@@ -123,7 +140,9 @@ class EngineResult:
     bounding_boxes: list[dict[str, Any]] | None = None
     """Layout element bounding boxes — list of :class:`BoundingBox`-shaped dicts.
 
-    Each dict must contain at least ``type``, ``bbox``, and ``page``.
+    Use :func:`bbox_fractions` for top-left edges across engines. Textract
+    retains its native rectangle dict. Entries without usable page geometry
+    cannot be normalized.
     Use :meth:`BoundingBox.to_dict` to produce conformant entries.
     """
 

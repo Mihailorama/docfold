@@ -133,6 +133,8 @@ class TextractEngine(DocumentEngine):
                         "type": "line",
                         "text": text,
                         "bbox": bbox,
+                        "page_width": 1.0,
+                        "page_height": 1.0,
                         "page": block.get("Page", 1),
                         "confidence": conf,
                     })

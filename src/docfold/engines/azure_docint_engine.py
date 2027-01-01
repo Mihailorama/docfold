@@ -126,8 +126,9 @@ class AzureDocIntEngine(DocumentEngine):
         bounding_boxes: list[dict[str, Any]] = []
         confidences: list[float] = []
 
+        pages = {page.page_number: page for page in result.pages or []}
         for paragraph in result.paragraphs or []:
-            conf = paragraph.confidence
+            conf = getattr(paragraph, "confidence", None)
             if conf is not None:
                 confidences.append(conf)
 
@@ -139,14 +140,21 @@ class AzureDocIntEngine(DocumentEngine):
             else:
                 page_num = 1
 
-            bounding_boxes.append({
+            box: dict[str, Any] = {
                 "type": "paragraph",
                 "role": paragraph.role,
                 "text": paragraph.content,
                 "polygon": polygon,
                 "page": page_num,
                 "confidence": conf,
-            })
+            }
+            if polygon:
+                xs, ys = polygon[::2], polygon[1::2]
+                box["bbox"] = [min(xs), min(ys), max(xs), max(ys)]
+                page = pages.get(page_num)
+                if page and page.width and page.height:
+                    box.update(page_width=page.width, page_height=page.height)
+            bounding_boxes.append(box)
 
         avg_conf = sum(confidences) / len(confidences) if confidences else None
 

@@ -26,6 +26,7 @@ from docfold.engines.base import (
     EngineResult,
     OutputFormat,
 )
+from docfold.utils.pre_analysis import _pdf_page_sizes
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ def _map_type(raw_type: str) -> str:
 def _walk_kids(
     nodes: list[dict[str, Any]],
     bboxes: list[dict[str, Any]],
-    counter: dict[str, int],
+    sizes: dict[int, tuple[float, float]],
 ) -> None:
     """Depth-first flatten nested ``kids`` into a list of :class:`BoundingBox` dicts."""
     for node in nodes:
@@ -90,20 +91,25 @@ def _walk_kids(
             except (TypeError, ValueError):
                 coords = None
             if coords and len(coords) == 4:
-                idx = counter["n"]
-                counter["n"] += 1
+                page = int(page)
+                width, height = sizes.get(page, (None, None))
+                if height:
+                    # OpenDataLoader gives [left, bottom, right, top] in PDF space.
+                    coords[1], coords[3] = height - coords[3], height - coords[1]
                 bboxes.append(
                     BoundingBox(
                         type=node_type,
                         bbox=coords,
-                        page=int(page),
+                        page=page,
+                        page_width=width,
+                        page_height=height,
                         text=text,
-                        id=f"p{int(page)}-e{idx}",
+                        id=f"p{page}-e{len(bboxes)}",
                     ).to_dict()
                 )
 
         if children:
-            _walk_kids(children, bboxes, counter)
+            _walk_kids(children, bboxes, sizes)
 
 
 def _find_output_file(output_dir: str, suffixes: tuple[str, ...]) -> str | None:
@@ -234,7 +240,8 @@ class OpenDataLoaderEngine(DocumentEngine):
 
             page_count = int(data.get("number of pages", 0) or 0)
             bboxes: list[dict[str, Any]] = []
-            _walk_kids(data.get("kids") or [], bboxes, {"n": 0})
+            sizes = _pdf_page_sizes(file_path, self._password)
+            _walk_kids(data.get("kids") or [], bboxes, sizes)
 
             content = self._read_primary(out_dir, output_format, data)
 

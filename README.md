@@ -8,6 +8,8 @@
 
 **Turn any document into structured data.** Unified Python toolkit for document structuring — one interface, 30+ engines, built-in benchmarks, CLI, and an MCP server for AI agents.
 
+See [how to convert a PDF to Markdown in Python](https://docfold.xyz/) with Docfold and PyMuPDF.
+
 Docfold is the open-source extraction engine from [Datatera.ai](https://datatera.ai) — extracted from our commercial enterprise AI data platform and battle-tested in production with enterprise clients across finance, insurance, and mining.
 
 > Read the announcement: [Docfold - open-source document processing toolkit](https://datatera.ai/blog/docfold-open-source)

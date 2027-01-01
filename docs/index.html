@@ -3,21 +3,62 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Docfold — turn any document into structured data</title>
-<meta name="description" content="One async Python interface over 30+ document-parsing engines — PDF, DOCX, XLSX, HTML, images → structured, LLM-ready markdown/JSON, with extension-aware routing and automatic fallback. Open source, MIT.">
+<title>PDF to Markdown in Python with routing and fallback | Docfold</title>
+<meta name="description" content="Convert a PDF to Markdown in Python. Docfold gives you one API for 30+ engines, with routing by file extension and automatic fallback on errors.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="canonical" href="https://docfold.xyz/">
 
 <!-- Open Graph / Twitter -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="Docfold — turn any document into structured data">
-<meta property="og:description" content="One async Python interface over 30+ document-parsing engines, with extension-aware routing, automatic fallback, and LLM-ready output.">
+<meta property="og:title" content="PDF to Markdown in Python with routing and fallback | Docfold">
+<meta property="og:description" content="Convert a PDF to Markdown in Python. Docfold gives you one API for 30+ engines, with routing by file extension and automatic fallback on errors.">
 <meta property="og:url" content="https://docfold.xyz/">
 <meta property="og:image" content="https://docfold.xyz/assets/social-card.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Docfold — turn any document into structured data">
-<meta name="twitter:description" content="One async Python interface over 30+ document-parsing engines, with extension-aware routing, automatic fallback, and LLM-ready output.">
+<meta name="twitter:title" content="PDF to Markdown in Python with routing and fallback | Docfold">
+<meta name="twitter:description" content="Convert a PDF to Markdown in Python. Docfold gives you one API for 30+ engines, with routing by file extension and automatic fallback on errors.">
 <meta name="twitter:image" content="https://docfold.xyz/assets/social-card.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Which PDF parser should I use for an LLM?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Use PyMuPDF for selectable text. If your prompt needs headings and tables, try Docling and check the Markdown against a few pages of the PDF."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I convert a scanned PDF to Markdown?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, with an OCR engine such as Tesseract. The PyMuPDF example reads the text layer, so a page that contains only an image returns no text."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I extract tables from a PDF in Python?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "For PDFs with selectable text, install docfold[camelot]. CamelotEngine returns the cells and page number of each detected table in result.tables."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I convert a PDF to JSON in Python?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Import OutputFormat from docfold and pass output_format=OutputFormat.JSON to router.process(). With PyMuPDF, result.content contains a JSON string with each page number and its text."
+      }
+    }
+  ]
+}
+</script>
 
 <style>
   :root {
@@ -45,7 +86,7 @@
   }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  a:focus-visible, button:focus-visible {
+  a:focus-visible, button:focus-visible, pre:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px;
   }
   .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 24px; }
@@ -85,9 +126,9 @@
     background: radial-gradient(1100px 480px at 50% -10%, #16323A 0%, var(--bg) 70%);
   }
   .hero img.logo { width: 88px; height: 88px; }
-  .hero h1 { font-size: clamp(28px, 5vw, 44px); margin: 24px 0 8px; letter-spacing: -1px; }
+  .hero h1 { font-size: clamp(28px, 5vw, 44px); margin: 24px 0 8px; letter-spacing: -0.025em; line-height: 1.2; text-wrap: balance; }
   .hero p.tag { font-size: clamp(16px, 2.4vw, 20px); color: var(--muted); margin: 0 auto 28px; max-width: 640px; }
-  .stats { color: var(--dim); font-size: 14px; margin: 18px 0 0; line-height: 1.9; }
+  .stats { color: var(--muted); font-size: 14px; margin: 18px 0 0; line-height: 1.9; }
   .stats strong { color: var(--text); }
 
   .btn {
@@ -97,29 +138,30 @@
   }
   .btn:hover { text-decoration: none; transform: translateY(-2px); border-color: var(--accent); }
   .btn:active { transform: translateY(0); }
-  .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #06211E; border-color: transparent; }
-  .btn-primary:hover { border-color: transparent; box-shadow: 0 6px 24px rgba(45, 212, 191, .3); }
+  .btn-primary { background: var(--accent-2) linear-gradient(135deg, var(--accent), var(--accent-2)); color: #06211E; border-color: transparent; }
+  .btn-primary:hover { border-color: transparent; }
   .btn-ghost { background: var(--bg-soft); color: var(--text); }
   .pip {
     display: inline-flex; align-items: center; gap: 10px;
-    margin-top: 22px; padding: 12px 18px; border-radius: 11px;
+    max-width: 100%; margin-top: 22px; padding: 12px 18px; border-radius: 11px;
     background: var(--bg-soft); border: 1.5px solid var(--border);
     font: inherit; font-size: 15px; color: var(--text); cursor: pointer;
     transition: border-color .12s ease;
   }
   .pip:hover { border-color: var(--accent); }
   .pip .prompt { color: var(--accent); font-weight: 700; }
-  .pip .copy { color: var(--dim); font-size: 12px; margin-left: 4px; }
-  .copy.ok { color: var(--ok); }
+  .pip code { overflow-wrap: anywhere; }
+  .pip .copy { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .btn .copy { font-size: 12px; font-weight: 500; }
+  .pip .copy.ok, .btn-ghost .copy.ok { color: var(--ok); }
 
-  /* Agent setup prompt — the primary CTA */
+  /* Agent setup prompt */
   .agent-cta { margin-top: 30px; }
   .agent-cta .btn { cursor: pointer; font-family: inherit; }
   .btn-lg { font-size: 17px; padding: 16px 28px; }
-  .btn-primary .copy { color: rgba(6, 33, 30, .7); }
-  .hero-links { color: var(--dim); font-size: 14px; margin: 10px 0 0; }
-  .hero-links a { color: var(--dim); font-weight: 600; }
-  .hero-links a:hover { color: var(--muted); }
+  .hero-links { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+  .hero-links a { color: var(--muted); font-weight: 600; }
+  .hero-links a:hover { color: var(--text); }
   .agent-fetch { color: var(--dim); font-size: 13.5px; margin-top: 10px; }
   .agent-fetch code {
     color: var(--muted); background: var(--bg-soft);
@@ -131,6 +173,7 @@
   section { padding: 56px 0; border-top: 1px solid var(--border); scroll-margin-top: 64px; }
   section h2 { font-size: clamp(22px, 3.4vw, 30px); margin: 0 0 8px; letter-spacing: -0.5px; }
   section .lead { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
+  section h2 + .grid2 { margin-top: 24px; }
   .cta-row { display: flex; gap: 14px; flex-wrap: wrap; margin: 28px 0 8px; }
 
   /* Why cards */
@@ -138,9 +181,10 @@
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; transition: border-color .15s ease; }
   .card:hover { border-color: #35565E; }
   .card h3 { margin: 0 0 6px; font-size: 16px; }
-  .card .before { color: var(--dim); font-size: 14px; }
+  .card .before { color: var(--muted); font-size: 14px; }
   .card .after { color: var(--ok); font-size: 14px; margin-top: 4px; }
-  .card .after code, .card .before code { background: var(--bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  .card code { background: var(--bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  .card p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 
   /* Engine grid */
   .engines { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -171,11 +215,12 @@
   footer .byline { color: var(--dim); font-size: 13px; margin-top: 26px; }
 
   @media (max-width: 720px) {
-    html { scroll-padding-top: 100px; }
-    section { scroll-margin-top: 100px; }
     .grid2, .engines { grid-template-columns: 1fr; }
-    .topnav .links { gap: 14px; }
+    .topnav .in { padding: 4px 16px; gap: 12px; }
+    .topnav .links { gap: 0 10px; }
+    .topnav .links a { font-size: 13px; padding: 10px 0; }
     .topnav .links a.hide-sm { display: none; }
+    .pip { font-size: 13px; padding: 12px; }
     pre { font-size: 13px; padding: 14px 16px; }
   }
 
@@ -188,16 +233,17 @@
 </head>
 <body>
 
-<a class="skip" href="#agents">Skip to content</a>
+<a class="skip" href="#quickstart">Skip to content</a>
 
 <nav class="topnav" aria-label="Main">
   <div class="in">
     <a class="brand" href="#top"><img src="assets/favicon.svg" alt="">Docfold</a>
     <div class="links">
-      <a href="#agents">For AI agents</a>
+      <a href="#quickstart">Quickstart</a>
+      <a class="hide-sm" href="#agents">For AI agents</a>
       <a class="hide-sm" href="#why">Why</a>
       <a href="#engines">Engines</a>
-      <a href="#quickstart">Quickstart</a>
+      <a href="#faq">FAQ</a>
       <a class="gh" href="https://github.com/mihailorama/docfold">GitHub ↗</a>
     </div>
   </div>
@@ -205,34 +251,56 @@
 
 <header class="hero" id="top">
   <img class="logo" src="assets/favicon.svg" alt="">
-  <h1>Turn any document into structured data.</h1>
-  <p class="tag">One async Python interface over <strong>30+ parsing engines</strong> — PDF, DOCX, XLSX, HTML, images → LLM-ready markdown/JSON, with extension-aware routing and automatic fallback. Open source, MIT.</p>
+  <h1>PDF to Markdown in Python with engine fallback</h1>
+  <p class="tag">Docfold gives you <strong>one API for 30+ parsing engines</strong>. It routes files by extension and tries the next compatible engine if one fails.</p>
 
-  <div class="agent-cta">
-    <button class="btn btn-primary btn-lg" id="agentPrompt" title="Click to copy"
-      data-copy="Fetch https://docfold.xyz/install.md and follow the instructions: install docfold, verify the CLI, and register the docfold MCP server in this coding agent.">
-      🤖 Copy setup prompt for my agent <span class="copy" id="agentPromptLabel" aria-live="polite">copy</span>
-    </button>
-    <div class="agent-fetch">or just tell your agent: <code>fetch https://docfold.xyz/install.md</code></div>
-  </div>
-
+  <a class="btn btn-primary btn-lg" href="#quickstart">See the Python example</a>
   <div>
-    <button class="pip" id="pip" title="Click to copy">
-      <span class="prompt">$</span><span>pip install docfold</span><span class="copy" id="copyLabel" aria-live="polite">copy</span>
+    <button class="pip" id="pip" title="Copy install command">
+      <span class="prompt" aria-hidden="true">$</span><code>pip install "docfold[pymupdf]"</code><span class="copy" id="copyLabel" aria-live="polite">copy</span>
     </button>
   </div>
 
-  <p class="stats"><strong>30+ engines</strong> · <strong>local, OCR &amp; cloud tiers</strong> · <strong>built-in evaluation framework</strong> · <strong>500+ tests</strong> · <strong>MIT</strong></p>
+  <p class="stats"><strong>Python 3.10+</strong> · <strong>Local PDF extraction with PyMuPDF</strong> · <strong>No API key required</strong></p>
   <p class="hero-links"><a href="https://github.com/mihailorama/docfold">⭐ Star on GitHub</a> · <a href="https://pypi.org/project/docfold/">PyPI</a></p>
 </header>
 
 <main>
 
+<section id="quickstart">
+  <div class="wrap">
+    <h2>Convert a PDF to Markdown in Python</h2>
+    <p class="lead">Run <code>pip install "docfold[pymupdf]"</code> to install Docfold with a local PDF engine. Save a PDF with selectable text as <code>report.pdf</code> in your working directory, then run this script.</p>
+<pre tabindex="0" role="region" aria-label="Python example"><code><span class="k">import</span> asyncio
+<span class="k">from</span> docfold <span class="k">import</span> EngineRouter
+<span class="k">from</span> docfold.engines.pymupdf_engine <span class="k">import</span> PyMuPDFEngine
+
+router = EngineRouter([PyMuPDFEngine()])
+result = asyncio.run(router.process(<span class="s">"report.pdf"</span>))
+print(result.content, end=<span class="s">""</span>)</code></pre>
+    <h3>Output from a one-page sample PDF</h3>
+<pre tabindex="0" role="region" aria-label="Sample output">Trail report
+The footbridge is closed for repairs.
+Use the north trail.
+</pre>
+    <p class="lead">Markdown is the default output format. The PyMuPDF adapter returns plain text without adding Markdown headings or rebuilding tables. For that structure, try <a href="#engines">Docling</a>.</p>
+    <h3>Save the result from the command line</h3>
+<pre tabindex="0" role="region" aria-label="Command line example"><code>docfold convert report.pdf -e pymupdf -o report.md</code></pre>
+  </div>
+</section>
+
 <section id="agents">
   <div class="wrap">
-    <h2>One-click install for AI agents</h2>
-    <p class="lead">docfold ships a CLI (<code>docfold</code>) and an MCP server (<code>docfold-mcp</code>) with four tools — <code>parse_document</code>, <code>extract_tables</code>, <code>list_engines</code>, <code>classify_document</code>. All four definitions cost your agent <strong>under 1000 tokens</strong> (budget-tested). Failures come back structured (<code>{error, failures}</code>) — never garbage posing as content. One command registers it in your client:</p>
-<pre><span class="k">$</span> pip install <span class="s">"docfold[mcp,pymupdf]"</span>
+    <h2>Set up Docfold for AI agents</h2>
+    <p class="lead">The MCP server exposes four tools to parse documents, extract tables, list engines and classify files. Copy the setup prompt or run the install command for your client.</p>
+    <div class="agent-cta">
+      <button class="btn btn-primary btn-lg" id="agentPrompt" title="Click to copy"
+        data-copy="Fetch https://docfold.xyz/install.md and follow the instructions to install Docfold, verify the CLI, and register the Docfold MCP server in this coding agent.">
+        Copy setup prompt for my agent <span class="copy" id="agentPromptLabel" aria-live="polite">copy</span>
+      </button>
+      <div class="agent-fetch">You can also ask your agent to <code>fetch https://docfold.xyz/install.md</code></div>
+    </div>
+<pre tabindex="0" role="region" aria-label="Agent setup commands"><span class="k">$</span> pip install <span class="s">"docfold[mcp,pymupdf]"</span>
 <span class="k">$</span> docfold install claude   <span class="c"># Claude Code</span>
 <span class="k">$</span> docfold install codex    <span class="c"># Codex CLI</span>
 <span class="k">$</span> docfold install cursor   <span class="c"># Cursor</span>
@@ -244,34 +312,34 @@
         Copy MCP config JSON <span class="copy" id="mcpConfigLabel" aria-live="polite">copy</span>
       </button>
     </div>
-    <p class="lead" style="margin-top:18px">Any other client: paste the config JSON above into its MCP settings. Full agent instructions live at <a href="install.md">install.md</a> — fetchable by any agent.</p>
+    <p class="lead" style="margin-top:18px">For other clients, paste the JSON configuration into the MCP settings. See <a href="install.md">the setup guide</a> for verification steps.</p>
   </div>
 </section>
 
 <section id="why">
   <div class="wrap">
     <h2>Why Docfold?</h2>
-    <p class="lead">Every document parser has trade-offs — speed, tables, scans, cost. Docfold lets you switch between them with one line, and falls back automatically when an engine fails on a file.</p>
+    <p class="lead">Add engines to the same <code>EngineRouter</code> as your needs change. Each call returns the content and the name of the engine that produced it.</p>
     <div class="grid2">
       <div class="card">
         <h3>Try a new parser</h3>
-        <div class="before">Before: rewrite your pipeline for each SDK</div>
-        <div class="after">After: change one string — <code>engine_hint="docling"</code></div>
+        <div class="before">Install and register the engine, then select it for one call.</div>
+        <div class="after"><code>engine_hint="docling"</code></div>
       </div>
       <div class="card">
-        <h3>Scanned or born-digital?</h3>
-        <div class="before">Before: guess, then watch OCR mangle clean PDFs</div>
-        <div class="after">After: <code>pre_analyze()</code> → pdf_text vs pdf_scanned routing</div>
+        <h3>Decide when to use OCR</h3>
+        <div class="before">Sample the first pages for text with <code>pre_analyze</code> from <code>docfold.utils</code>.</div>
+        <div class="after"><code>await pre_analyze("report.pdf")</code></div>
       </div>
       <div class="card">
-        <h3>Engine fails on a file</h3>
-        <div class="before">Before: hand-roll try/except chains</div>
-        <div class="after">After: router auto-falls back down the priority chain</div>
+        <h3>Handle parser errors</h3>
+        <div class="before">With multiple engines configured, automatic routing retries on errors. Empty text alone does not trigger a retry.</div>
+        <div class="after">Inspect each attempt in <code>result.fallback_chain</code>.</div>
       </div>
       <div class="card">
-        <h3>Pick the best engine for YOUR docs</h3>
-        <div class="before">Before: trust vendor benchmarks</div>
-        <div class="after">After: <code>docfold evaluate</code> — WER/CER on your own dataset</div>
+        <h3>Compare results</h3>
+        <div class="before">Run the available engines on the same document.</div>
+        <div class="after"><code>docfold compare report.pdf</code></div>
       </div>
     </div>
   </div>
@@ -280,30 +348,30 @@
 <section id="engines">
   <div class="wrap">
     <h2>30+ engines, one interface</h2>
-    <p class="lead">Local engines are free and fast; OCR engines handle scans; cloud engines add managed accuracy. Every engine is an optional extra — install only what you use.</p>
+    <p class="lead">Run <code>docfold engines</code> to see which parsers are available and which formats they support. Some need a separate program, a model or an API key.</p>
     <div class="engines">
-      <div class="engine"><span class="name">PyMuPDF</span> <span class="type">local</span><div class="caps">Fast text + layout from born-digital PDFs</div></div>
+      <div class="engine"><span class="name">PyMuPDF</span> <span class="type">local</span><div class="caps">PDF text and block coordinates</div></div>
       <div class="engine"><span class="name">Docling</span> <span class="type">local · IBM</span><div class="caps">Layout, tables, reading order</div></div>
-      <div class="engine"><span class="name">Marker</span> <span class="type">local · gpu</span><div class="caps">High-fidelity PDF → markdown</div></div>
+      <div class="engine"><span class="name">Marker</span> <span class="type">cloud</span><div class="caps">PDF to Markdown via the Datalab API</div></div>
       <div class="engine"><span class="name">MinerU</span> <span class="type">local · gpu</span><div class="caps">Scientific PDFs, formulas</div></div>
-      <div class="engine"><span class="name">MarkItDown</span> <span class="type">local · microsoft</span><div class="caps">Office, HTML, CSV → markdown</div></div>
-      <div class="engine"><span class="name">Unstructured</span> <span class="type">local</span><div class="caps">Broad format coverage, chunking</div></div>
-      <div class="engine"><span class="name">Tesseract</span> <span class="type">local · ocr</span><div class="caps">Classic OCR for scans and images</div></div>
-      <div class="engine"><span class="name">PaddleOCR</span> <span class="type">local · ocr</span><div class="caps">Multilingual OCR, strong on CJK</div></div>
-      <div class="engine"><span class="name">EasyOCR</span> <span class="type">local · ocr</span><div class="caps">80+ languages, simple setup</div></div>
-      <div class="engine"><span class="name">Surya</span> <span class="type">local · ocr · gpu</span><div class="caps">Modern OCR + layout detection</div></div>
-      <div class="engine"><span class="name">Nougat</span> <span class="type">local · gpu</span><div class="caps">Academic PDFs → LaTeX-aware markdown</div></div>
-      <div class="engine"><span class="name">Chandra</span> <span class="type">local · gpu</span><div class="caps">VLM-based OCR for hard scans</div></div>
-      <div class="engine"><span class="name">Mistral OCR</span> <span class="type">cloud</span><div class="caps">LLM-grade OCR API</div></div>
-      <div class="engine"><span class="name">LlamaParse</span> <span class="type">cloud</span><div class="caps">Managed parsing for RAG</div></div>
-      <div class="engine"><span class="name">Azure Doc Intelligence</span> <span class="type">cloud</span><div class="caps">Forms, invoices, prebuilt models</div></div>
-      <div class="engine"><span class="name">Google Document AI</span> <span class="type">cloud</span><div class="caps">Enterprise OCR + entity extraction</div></div>
-      <div class="engine"><span class="name">AWS Textract</span> <span class="type">cloud</span><div class="caps">Tables and forms at scale</div></div>
-      <div class="engine"><span class="name">OpenDataLoader</span> <span class="type">local · java</span><div class="caps">Open-source PDF structure extraction</div></div>
-      <div class="engine"><span class="name">Firecrawl</span> <span class="type">cloud</span><div class="caps">Web pages → markdown</div></div>
-      <div class="engine"><span class="name">SoMark OXR</span> <span class="type">self-hosted · gpu</span><div class="caps">1.3B parser, 13 block types with boxes</div></div>
-      <div class="engine"><span class="name">OCRia-nano</span> <span class="type">local · cpu · llamaindex</span><div class="caps">Fast CPU OCR + tables via LiteParse</div></div>
-      <div class="engine"><span class="name">PaddleOCR-VL</span> <span class="type">self-hosted · gpu</span><div class="caps">0.9B VLM, layout + tables + formulas</div></div>
+      <div class="engine"><span class="name">MarkItDown</span> <span class="type">local · microsoft</span><div class="caps">Office, HTML and CSV to Markdown</div></div>
+      <div class="engine"><span class="name">Unstructured</span> <span class="type">local</span><div class="caps">Text, headings and tables</div></div>
+      <div class="engine"><span class="name">Tesseract</span> <span class="type">local · ocr</span><div class="caps">Text from scans and images</div></div>
+      <div class="engine"><span class="name">PaddleOCR</span> <span class="type">local · ocr</span><div class="caps">Multilingual text recognition</div></div>
+      <div class="engine"><span class="name">EasyOCR</span> <span class="type">local · ocr</span><div class="caps">Text recognition with PyTorch</div></div>
+      <div class="engine"><span class="name">Surya</span> <span class="type">local · ocr · gpu</span><div class="caps">OCR and layout detection</div></div>
+      <div class="engine"><span class="name">Nougat</span> <span class="type">local · gpu</span><div class="caps">Academic PDFs with equations</div></div>
+      <div class="engine"><span class="name">Chandra</span> <span class="type">local · gpu</span><div class="caps">OCR with a vision language model</div></div>
+      <div class="engine"><span class="name">Mistral OCR</span> <span class="type">cloud</span><div class="caps">OCR for PDFs and images</div></div>
+      <div class="engine"><span class="name">LlamaParse</span> <span class="type">cloud</span><div class="caps">Cloud document parsing</div></div>
+      <div class="engine"><span class="name">Azure Doc Intelligence</span> <span class="type">cloud</span><div class="caps">Page layout and tables</div></div>
+      <div class="engine"><span class="name">Google Document AI</span> <span class="type">cloud</span><div class="caps">OCR and table extraction</div></div>
+      <div class="engine"><span class="name">AWS Textract</span> <span class="type">cloud</span><div class="caps">Tables and forms</div></div>
+      <div class="engine"><span class="name">Camelot</span> <span class="type">local</span><div class="caps">Table cells and page numbers from PDFs</div></div>
+      <div class="engine"><span class="name">Firecrawl</span> <span class="type">cloud</span><div class="caps">PDF and HTML to Markdown</div></div>
+      <div class="engine"><span class="name">SoMark OXR</span> <span class="type">self-hosted · gpu</span><div class="caps">Text blocks and coordinates, opt-in</div></div>
+      <div class="engine"><span class="name">OCRia-nano</span> <span class="type">local · cpu · llamaindex</span><div class="caps">OCR via LiteParse, opt-in</div></div>
+      <div class="engine"><span class="name">PaddleOCR-VL</span> <span class="type">self-hosted · gpu</span><div class="caps">Layout, tables and formulas</div></div>
       <div class="engine"><span class="name">GLM-OCR</span> <span class="type">self-hosted · gpu</span><div class="caps">Region OCR with its own layout pipeline</div></div>
       <div class="engine"><span class="name">Zerox · LiteParse · …</span> <span class="type">more</span><div class="caps">See <code>docfold engines</code> for the full list</div></div>
     </div>
@@ -313,60 +381,48 @@
 <section id="choose">
   <div class="wrap">
     <h2>How to choose</h2>
-    <p class="lead">Or skip the decision entirely — call <code>router.process(file)</code> and let extension-aware routing pick.</p>
+    <p class="lead">Call <code>router.process(file)</code> for automatic routing. Pass <code>engine_hint</code> to select a specific engine. With a hint, retries require an explicit <code>fallback_engines</code> list or function.</p>
     <ul class="choose">
-      <li><span class="sit">Born-digital PDF (has a text layer)</span><span class="rec"><strong>PyMuPDF</strong> — sub-second, zero GPU</span></li>
+      <li><span class="sit">PDF with selectable text</span><span class="rec"><strong>PyMuPDF</strong></span></li>
       <li><span class="sit">Complex layout, tables, reading order</span><span class="rec"><strong>Docling</strong> or <strong>Marker</strong></span></li>
-      <li><span class="sit">Scanned PDF or photo of a document</span><span class="rec"><strong>Tesseract</strong> (free) → <strong>Surya</strong> / <strong>Mistral OCR</strong> (better)</span></li>
+      <li><span class="sit">Scanned PDF or photo of a document</span><span class="rec"><strong>Tesseract</strong>, <strong>Surya</strong> or <strong>Mistral OCR</strong></span></li>
       <li><span class="sit">Office files (DOCX, XLSX, PPTX)</span><span class="rec"><strong>MarkItDown</strong> or <strong>Unstructured</strong></span></li>
       <li><span class="sit">Scientific papers with formulas</span><span class="rec"><strong>MinerU</strong> or <strong>Nougat</strong></span></li>
       <li><span class="sit">Invoices and forms with key-value fields</span><span class="rec"><strong>Azure Doc Intelligence</strong> / <strong>AWS Textract</strong></span></li>
-      <li><span class="sit">Not sure which engine is best for your corpus</span><span class="rec"><strong>docfold evaluate</strong> — benchmark them on your own files</span></li>
-      <li><span class="sit">Need an MCP server for AI agents</span><span class="rec"><strong>docfold-mcp</strong> — built-in; register with <code>docfold install claude</code></span></li>
+      <li><span class="sit">Measure accuracy on your own files</span><span class="rec">Run <strong>docfold evaluate</strong> with a labeled dataset</span></li>
+      <li><span class="sit">MCP server for AI agents</span><span class="rec"><a href="#agents">Set up <strong>docfold-mcp</strong></a></span></li>
     </ul>
   </div>
 </section>
 
-<section id="quickstart">
+<section id="faq">
   <div class="wrap">
-    <h2>Quickstart</h2>
-    <p class="lead">Install one extra per engine, or <code>docfold[all]</code> for everything.</p>
-<pre><span class="k">import</span> asyncio
-<span class="k">from</span> docfold <span class="k">import</span> EngineRouter, OutputFormat
-<span class="k">from</span> docfold.engines.pymupdf_engine <span class="k">import</span> PyMuPDFEngine
-<span class="k">from</span> docfold.engines.docling_engine <span class="k">import</span> DoclingEngine
-
-<span class="k">async def</span> main():
-    router = EngineRouter([PyMuPDFEngine(), DoclingEngine()])
-
-    <span class="c"># Auto-routed by extension; falls back if an engine fails</span>
-    result = <span class="k">await</span> router.process(<span class="s">"report.pdf"</span>)
-    print(result.content)         <span class="c"># LLM-ready markdown</span>
-    print(result.engine_name)     <span class="c"># which engine actually parsed it</span>
-
-    <span class="c"># Force an engine, get JSON with tables and bounding boxes</span>
-    result = <span class="k">await</span> router.process(
-        <span class="s">"invoice.pdf"</span>,
-        output_format=OutputFormat.JSON,
-        engine_hint=<span class="s">"docling"</span>,
-    )
-
-asyncio.run(main())</pre>
-
-<pre><span class="c"># CLI</span>
-<span class="k">$</span> docfold convert report.pdf                 <span class="c"># auto-routed → markdown</span>
-<span class="k">$</span> docfold convert scan.pdf -e tesseract -f json
-<span class="k">$</span> docfold compare report.pdf -e pymupdf,docling  <span class="c"># side-by-side quality check</span>
-<span class="k">$</span> docfold engines
-<span class="k">$</span> docfold doctor            <span class="c"># health check: engines, MCP extra</span>
-<span class="k">$</span> docfold update --check    <span class="c"># self-update via PyPI</span></pre>
+    <h2>Frequently asked questions</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3>Which PDF parser should I use for an LLM?</h3>
+        <p>Use PyMuPDF for selectable text. If your prompt needs headings and tables, try Docling and check the Markdown against a few pages of the PDF.</p>
+      </div>
+      <div class="card">
+        <h3>Can I convert a scanned PDF to Markdown?</h3>
+        <p>Yes, with an OCR engine such as Tesseract. The PyMuPDF example reads the text layer, so a page that contains only an image returns no text.</p>
+      </div>
+      <div class="card">
+        <h3>How do I extract tables from a PDF in Python?</h3>
+        <p>For PDFs with selectable text, install <code>docfold[camelot]</code>. <code>CamelotEngine</code> returns the cells and page number of each detected table in <code>result.tables</code>.</p>
+      </div>
+      <div class="card">
+        <h3>How do I convert a PDF to JSON in Python?</h3>
+        <p>Import <code>OutputFormat</code> from <code>docfold</code> and pass <code>output_format=OutputFormat.JSON</code> to <code>router.process()</code>. With PyMuPDF, <code>result.content</code> contains a JSON string with each page number and its text.</p>
+      </div>
+    </div>
   </div>
 </section>
 
 <section id="ecosystem">
   <div class="wrap">
     <h2>Built by &amp; ecosystem</h2>
-    <p class="lead">Docfold is built and maintained by <a href="https://www.linkedin.com/in/michael-sadofyev/">Mike Sadofyev</a> (CEO, <a href="https://datatera.ai">Datatera.ai</a>) — the document engine behind Datatera — alongside a small ecosystem of AI-data tooling. Connect on <a href="https://www.linkedin.com/in/michael-sadofyev/">LinkedIn</a>, <a href="https://x.com/MikeSadofyev">X</a>, or <a href="https://github.com/Mihailorama">GitHub</a>.</p>
+    <p class="lead"><a href="https://www.linkedin.com/in/michael-sadofyev/">Mike Sadofyev</a>, CEO of <a href="https://datatera.ai">Datatera.ai</a>, builds and maintains Docfold. Connect on <a href="https://www.linkedin.com/in/michael-sadofyev/">LinkedIn</a>, <a href="https://x.com/MikeSadofyev">X</a>, or <a href="https://github.com/Mihailorama">GitHub</a>.</p>
     <div class="engines">
       <div class="engine"><span class="name">Datatera.ai</span> <span class="type">platform</span><div class="caps"><a href="https://datatera.ai">AI-powered data transformation &amp; document processing</a></div></div>
       <div class="engine"><span class="name">Scrapefold</span> <span class="type">open source · sibling</span><div class="caps"><a href="https://scrapefold.com">Turn any URL into clean markdown</a></div></div>
@@ -420,8 +476,8 @@ asyncio.run(main())</pre>
       });
     }
 
-    wire(document.getElementById('pip'), document.getElementById('copyLabel'),
-         'pip install docfold');
+    var pip = document.getElementById('pip');
+    wire(pip, document.getElementById('copyLabel'), pip ? pip.querySelector('code').textContent : '');
 
     var agent = document.getElementById('agentPrompt');
     wire(agent, document.getElementById('agentPromptLabel'),

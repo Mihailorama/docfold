@@ -200,7 +200,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/mihailorama/docfold"
+Homepage = "https://docfold.xyz/"
 Documentation = "https://github.com/mihailorama/docfold/tree/main/docs"
 Repository = "https://github.com/mihailorama/docfold"
 Issues = "https://github.com/mihailorama/docfold/issues"

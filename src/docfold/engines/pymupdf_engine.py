@@ -89,10 +89,9 @@ class PyMuPDFEngine(DocumentEngine):
 
             # Extract block-level bounding boxes via get_text("dict")
             try:
-                rect = page.rect
-                pw = float(rect.width)
-                ph = float(rect.height)
                 page_dict = page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE)
+                # Text coordinates stay unrotated even when page.rect is rotated.
+                pw, ph = page_dict["width"], page_dict["height"]
                 for block_idx, block in enumerate(page_dict.get("blocks", [])):
                     bbox_raw = block.get("bbox")
                     if not bbox_raw:

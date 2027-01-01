@@ -145,10 +145,15 @@ class GoogleDocAIEngine(DocumentEngine):
 
                 vertices = self._get_vertices(paragraph.layout)
                 if vertices:
+                    xs = [v["x"] for v in vertices]
+                    ys = [v["y"] for v in vertices]
                     bounding_boxes.append({
                         "type": "paragraph",
                         "text": text_segment,
                         "vertices": vertices,
+                        "bbox": [min(xs), min(ys), max(xs), max(ys)],
+                        "page_width": 1.0,
+                        "page_height": 1.0,
                         "page": page_num,
                         "confidence": conf,
                     })

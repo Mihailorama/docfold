@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `docfold.bbox_fractions(box)` returns top-left rectangle edges in page fractions, or `None` without usable geometry. Textract keeps its native rectangle dictionary. Azure and Google retain their polygons and vertices alongside new rectangles.
+
+### Fixed
+
+- OpenDataLoader now flips bottom-left PDF coordinates to top-left when the page height is known. Camelot can also apply its existing flip using the table's own page size without PyMuPDF. Both include page width and height when available. Without a size, and on rotated or cropped pages, the original coordinates remain unnormalized.
+- PyMuPDF now reports unrotated dimensions alongside its unrotated text boxes on rotated pages.
+
 ## [0.11.1] - 2026-12-24
 
 ### Fixed

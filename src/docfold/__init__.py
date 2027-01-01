@@ -8,6 +8,7 @@ from docfold.engines.base import (
     EngineCapabilities,
     EngineResult,
     OutputFormat,
+    bbox_fractions,
 )
 from docfold.engines.router import BatchResult, EngineRouter, ProgressCallback
 
@@ -20,4 +21,5 @@ __all__ = [
     "EngineRouter",
     "OutputFormat",
     "ProgressCallback",
+    "bbox_fractions",
 ]

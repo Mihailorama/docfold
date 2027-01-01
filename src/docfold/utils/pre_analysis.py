@@ -235,6 +235,25 @@ def classify_pages(file_path: str) -> list[str]:
     return kinds
 
 
+def _pdf_page_sizes(file_path: str, password: str | None = None) -> dict[int, tuple[float, float]]:
+    """Best-effort PDF dimensions for adapters that can run without PyMuPDF."""
+    try:
+        import pymupdf
+
+        with pymupdf.open(file_path) as doc:
+            if doc.needs_pass and not (password and doc.authenticate(password)):
+                return {}
+            # Rotated, cropped or shifted pages: a plain y flip would misplace boxes.
+            return {
+                i: (page.rect.width, page.rect.height)
+                for i, page in enumerate(doc, 1)
+                if not page.rotation and tuple(page.mediabox) == (0, 0, *page.rect.br)
+            }
+    except (ImportError, OSError, RuntimeError, ValueError):
+        logger.debug("PDF page dimensions unavailable", exc_info=True)
+        return {}
+
+
 def pdf_metadata(file_path: str, sample_pages: int = 5) -> dict[str, Any]:
     """Document facts for a PDF: encryption, info fields, content seen on the first pages.
 

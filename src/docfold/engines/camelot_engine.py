@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from docfold.engines.base import DocumentEngine, EngineCapabilities, EngineResult, OutputFormat
+from docfold.utils.pre_analysis import _pdf_page_sizes
 
 _STREAM_DEFAULTS = {"row_tol": 15, "edge_tol": 50}
 
@@ -87,7 +88,8 @@ class CamelotEngine(DocumentEngine):
             tables=tables,
             bounding_boxes=[
                 {"type": "Table", "bbox": t["bbox"], "page": t["page"], "id": f"t{i}",
-                 "confidence": t["accuracy"], "page_height": t.get("page_height")}
+                 "confidence": t["accuracy"],
+                 **{k: t[k] for k in ("page_width", "page_height") if k in t}}
                 for i, t in enumerate(tables)
             ],
             confidence=sum(accuracies) / len(accuracies) if accuracies else None,
@@ -99,7 +101,7 @@ class CamelotEngine(DocumentEngine):
         import camelot
 
         found = camelot.read_pdf(file_path, flavor=self._flavor, pages=self._pages, **self._kwargs)
-        heights = _page_heights(file_path)
+        sizes = None
         out = []
         for table in found:
             cells = _clean(table.df.values.tolist())
@@ -107,27 +109,25 @@ class CamelotEngine(DocumentEngine):
                 continue
             page = int(table.page)
             x0, y0, x1, y1 = (float(v) for v in table._bbox)  # PDF space, bottom-left origin
-            height = heights.get(page)
+            size = getattr(table, "pdf_size", None)
+            if not size:
+                if sizes is None:
+                    sizes = _pdf_page_sizes(file_path)
+                size = sizes.get(page)
+            width, height = size or (None, None)
             bbox = [x0, height - y1, x1, height - y0] if height else [x0, y0, x1, y1]
             accuracy = getattr(table, "accuracy", None)
-            out.append({
+            entry = {
                 "page": page,
                 "bbox": [round(v, 2) for v in bbox],
-                "page_height": height,
                 "accuracy": round(accuracy / 100, 4) if accuracy is not None else None,
                 "cells": cells,
                 "records": _records(cells),
-            })
+            }
+            if width and height:
+                entry.update(page_width=width, page_height=height)
+            out.append(entry)
         return out
-
-
-def _page_heights(file_path: str) -> dict[int, float]:
-    try:
-        import pymupdf
-    except ImportError:
-        return {}
-    with pymupdf.open(file_path) as doc:
-        return {i + 1: float(p.rect.height) for i, p in enumerate(doc)}
 
 
 def _markdown(table: dict[str, Any]) -> str:
